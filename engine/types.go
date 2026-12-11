@@ -227,6 +227,7 @@ const (
 	EventMoveMissed           EventKind  = "move-missed"
 	EventMoveImmune           EventKind  = "move-immune"
 	EventMoveFailed           EventKind  = "move-failed"
+	EventPokemonSwitched      EventKind  = "pokemon-switched"
 	EventPokemonFainted       EventKind  = "pokemon-fainted"
 	EventTimeout              EventKind  = "timeout"
 )

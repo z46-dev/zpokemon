@@ -1,50 +1,14 @@
-// Package resolver provides deterministic turn resolution for supported battle mechanics.
+// Package resolver resolves supported battle mechanics with injectable randomness.
 package resolver
 
 import (
 	"fmt"
-	"math/rand"
 	"slices"
 	"sort"
-	"sync"
-	"time"
 
 	"github.com/z46-dev/zpokemon/dex/moves"
 	"github.com/z46-dev/zpokemon/engine"
-	"github.com/z46-dev/zpokemon/regulation"
 )
-
-// RandomSource supplies bounded random integers for battle outcomes.
-type RandomSource interface {
-	Intn(limit int) (value int)
-}
-
-// Resolver resolves supported actions using the selected battle rules.
-type Resolver struct {
-	mutex        sync.Mutex
-	rules        *regulation.Regulation
-	randomSource RandomSource
-}
-
-// New creates a resolver with a reproducible random stream for the supplied seed.
-func New(rules *regulation.Regulation, seed int64) (resolver *Resolver) {
-	resolver = NewWithRandomSource(rules, rand.New(rand.NewSource(seed)))
-	return
-}
-
-// NewWithRandomSource creates a resolver using a caller supplied random stream.
-func NewWithRandomSource(rules *regulation.Regulation, randomSource RandomSource) (resolver *Resolver) {
-	if rules == nil {
-		rules = regulation.Champions()
-	}
-
-	if randomSource == nil {
-		randomSource = rand.New(rand.NewSource(time.Now().UnixNano()))
-	}
-
-	resolver = &Resolver{rules: rules, randomSource: randomSource}
-	return
-}
 
 // Resolve applies actions in priority and effective-speed order, mutating a detached state copy.
 func (resolver *Resolver) Resolve(state engine.StateSnapshot, actions []engine.PlayerAction) (resolution engine.Resolution, err error) {
@@ -53,12 +17,33 @@ func (resolver *Resolver) Resolve(state engine.StateSnapshot, actions []engine.P
 		return
 	}
 
-	var ordered []orderedAction
-	if ordered, err = resolver.orderActions(state, actions); err != nil {
+	resolution.State = state
+	var (
+		switchedOut map[engine.PokemonTarget]engine.PokemonTarget = make(map[engine.PokemonTarget]engine.PokemonTarget)
+		moveActions []engine.PlayerAction
+	)
+
+	if err = applySwitches(&resolution.State, actions, switchedOut, &resolution.Events); err != nil {
 		return
 	}
 
-	resolution.State = state
+	for _, action := range actions {
+		if action.Action.Kind == engine.ActionUseMove {
+			if action.Action.Target != nil {
+				if replacement, wasSwitched := switchedOut[*action.Action.Target]; wasSwitched {
+					action.Action.Target = &replacement
+				}
+			}
+
+			moveActions = append(moveActions, action)
+		}
+	}
+
+	var ordered []orderedAction
+	if ordered, err = resolver.orderActions(resolution.State, moveActions); err != nil {
+		return
+	}
+
 	for _, entry := range ordered {
 		var actor *engine.Pokemon
 		if actor, err = activePokemon(&resolution.State, entry.action.Actor); err != nil {
@@ -68,11 +53,6 @@ func (resolver *Resolver) Resolve(state engine.StateSnapshot, actions []engine.P
 		if actor.HP <= 0 {
 			resolution.Events = append(resolution.Events, eventFor(engine.EventMoveFailed, entry.action, nil, 0))
 			continue
-		}
-
-		if entry.action.Action.Kind != engine.ActionUseMove {
-			err = fmt.Errorf("resolver does not support action kind %q", entry.action.Action.Kind)
-			return
 		}
 
 		var target engine.PokemonTarget
@@ -112,7 +92,12 @@ func (resolver *Resolver) Resolve(state engine.StateSnapshot, actions []engine.P
 				return
 			}
 
-			if resolver.randomIntn(100) >= move.Accuracy {
+			var accuracyRoll int
+			if accuracyRoll, err = resolver.randomIntn(100); err != nil {
+				return
+			}
+
+			if accuracyRoll >= move.Accuracy {
 				resolution.Events = append(resolution.Events, eventFor(engine.EventMoveMissed, entry.action, &target, 0))
 				continue
 			}
@@ -144,14 +129,6 @@ func (resolver *Resolver) Resolve(state engine.StateSnapshot, actions []engine.P
 	}
 
 	resolver.setWinner(&resolution)
-	return
-}
-
-// randomIntn serializes access to a resolver's random source.
-func (resolver *Resolver) randomIntn(limit int) (value int) {
-	resolver.mutex.Lock()
-	value = resolver.randomSource.Intn(limit)
-	resolver.mutex.Unlock()
 	return
 }
 
@@ -253,7 +230,12 @@ func (resolver *Resolver) orderActions(state engine.StateSnapshot, actions []eng
 			return
 		}
 
-		ordered = append(ordered, orderedAction{action: action, priority: action.Action.Move.Priority, speed: actor.Stats.Speed, tieBreak: resolver.randomIntn(1 << 30)})
+		var tieBreak int
+		if tieBreak, err = resolver.randomIntn(1 << 30); err != nil {
+			return
+		}
+
+		ordered = append(ordered, orderedAction{action: action, priority: action.Action.Move.Priority, speed: actor.Stats.Speed, tieBreak: tieBreak})
 	}
 
 	sort.SliceStable(ordered, func(first, second int) bool {

@@ -29,8 +29,16 @@ func (resolver *Resolver) damage(attacker, defender engine.Pokemon, move *moves.
 		return
 	}
 
-	var base int = (((2*int(attacker.Level)/5 + 2) * move.BasePower * attack / defense) / 50) + 2
-	base = base * (85 + resolver.randomIntn(16)) / 100
+	var (
+		base      int = (((2*int(attacker.Level)/5 + 2) * move.BasePower * attack / defense) / 50) + 2
+		variation int
+	)
+
+	if variation, err = resolver.randomIntn(16); err != nil {
+		return
+	}
+
+	base = base * (85 + variation) / 100
 
 	var sameType bool
 	for _, element := range attacker.Species.Types {

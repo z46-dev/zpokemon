@@ -149,7 +149,7 @@ func (builder *Builder) Build() (regulation *Regulation, err error) {
 		err = fmt.Errorf("same-type attack bonus must be finite and nonnegative")
 		return
 	}
-	
+
 	if err = validateFormat(builder.format); err != nil {
 		return
 	}
