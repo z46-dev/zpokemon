@@ -10,6 +10,7 @@ import (
 	"github.com/z46-dev/zpokemon/dex/moves"
 	"github.com/z46-dev/zpokemon/dex/natures"
 	"github.com/z46-dev/zpokemon/dex/species"
+	"github.com/z46-dev/zpokemon/regulation"
 )
 
 // Phase identifies the current battle lifecycle step.
@@ -156,7 +157,7 @@ type Config struct {
 	Players               []PlayerConfig
 	ActionTimeLimit       time.Duration
 	PresentationTimeLimit time.Duration
-	StatMode              StatMode
+	Regulation            *regulation.Regulation
 	Clock                 Clock
 	Resolver              TurnResolver
 }
@@ -168,7 +169,7 @@ type Battle struct {
 	resolver              TurnResolver
 	actionTimeLimit       time.Duration
 	presentationTimeLimit time.Duration
-	statMode              StatMode
+	regulation            *regulation.Regulation
 	state                 StateSnapshot
 	phase                 Phase
 	deadline              time.Time

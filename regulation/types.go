@@ -1,0 +1,33 @@
+// Package regulation defines reusable battle rules and dex legality constraints.
+package regulation
+
+import (
+	"github.com/z46-dev/zpokemon/dex/abilities"
+	"github.com/z46-dev/zpokemon/dex/items"
+	"github.com/z46-dev/zpokemon/dex/moves"
+	"github.com/z46-dev/zpokemon/dex/species"
+)
+
+// StatMode selects the permanent-stat formula used to prepare battle teams.
+type StatMode uint8
+
+const (
+	StatModeChampions StatMode = iota + 1
+	StatModeTraditional
+)
+
+// Regulation stores immutable battle rules built from typed dex references.
+type Regulation struct {
+	name                 string
+	statMode             StatMode
+	sameTypeAttackBonus  float64
+	megaEvolutionEnabled bool
+	whitelistedSpecies   map[*species.Species]struct{}
+	blacklistedSpecies   map[*species.Species]struct{}
+	whitelistedMoves     map[*moves.Move]struct{}
+	blacklistedMoves     map[*moves.Move]struct{}
+	whitelistedAbilities map[*abilities.Ability]struct{}
+	blacklistedAbilities map[*abilities.Ability]struct{}
+	whitelistedItems     map[*items.Item]struct{}
+	blacklistedItems     map[*items.Item]struct{}
+}

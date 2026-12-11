@@ -5,14 +5,15 @@ import (
 
 	"github.com/z46-dev/zpokemon/dex/natures"
 	"github.com/z46-dev/zpokemon/dex/species"
+	"github.com/z46-dev/zpokemon/regulation"
 )
 
 // StatMode selects the rules used to calculate a Pokémon's permanent battle stats.
-type StatMode string
+type StatMode = regulation.StatMode
 
 const (
-	StatModeTraditional StatMode = "traditional"
-	StatModeChampions   StatMode = "champions"
+	StatModeChampions   StatMode = regulation.StatModeChampions
+	StatModeTraditional StatMode = regulation.StatModeTraditional
 )
 
 // StatSpread stores one value for each of a Pokémon's six permanent stats.

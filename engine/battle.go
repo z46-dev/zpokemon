@@ -6,6 +6,7 @@ import (
 
 	"github.com/z46-dev/zpokemon/dex/moves"
 	"github.com/z46-dev/zpokemon/dex/natures"
+	"github.com/z46-dev/zpokemon/regulation"
 )
 
 const (
@@ -38,8 +39,15 @@ func NewBattle(config Config) (battle *Battle, err error) {
 		config.PresentationTimeLimit = defaultPresentationTimeLimit
 	}
 
-	if config.StatMode == "" {
-		config.StatMode = StatModeChampions
+	if config.Regulation == nil {
+		config.Regulation = regulation.Champions()
+	}
+
+	switch config.Regulation.StatMode() {
+	case StatModeChampions, StatModeTraditional:
+	default:
+		err = fmt.Errorf("battle regulation has an invalid stat mode")
+		return
 	}
 
 	battle = &Battle{
@@ -47,7 +55,7 @@ func NewBattle(config Config) (battle *Battle, err error) {
 		resolver:              config.Resolver,
 		actionTimeLimit:       config.ActionTimeLimit,
 		presentationTimeLimit: config.PresentationTimeLimit,
-		statMode:              config.StatMode,
+		regulation:            config.Regulation,
 		state:                 StateSnapshot{Turn: 1, Players: make([]Player, 0, len(config.Players))},
 		phase:                 PhaseAwaitingActions,
 	}
@@ -92,13 +100,51 @@ func (battle *Battle) initializePlayers(players []PlayerConfig) (err error) {
 
 		var player Player = Player{ID: config.ID, Name: config.Name, Team: make([]Pokemon, len(config.Team))}
 		for teamIndex, build := range config.Team {
-			if player.Team[teamIndex], err = createPokemon(build, battle.statMode); err != nil {
+			if player.Team[teamIndex], err = createPokemon(build, battle.regulation.StatMode()); err != nil {
+				err = fmt.Errorf("player %q team slot %d: %w", config.ID, teamIndex, err)
+				return
+			}
+
+			if err = validateRegulation(battle.regulation, player.Team[teamIndex]); err != nil {
 				err = fmt.Errorf("player %q team slot %d: %w", config.ID, teamIndex, err)
 				return
 			}
 		}
 
 		battle.state.Players = append(battle.state.Players, player)
+	}
+
+	return
+}
+
+// Regulation returns the immutable rules used by this battle.
+func (battle *Battle) Regulation() (rules *regulation.Regulation) {
+	rules = battle.regulation
+	return
+}
+
+// validateRegulation enforces the regulation's species, move, ability, and item filters.
+func validateRegulation(regulationData *regulation.Regulation, pokemon Pokemon) (err error) {
+	if !regulationData.AllowsSpecies(pokemon.Species) {
+		err = fmt.Errorf("species %q is disallowed by regulation %q", pokemon.Species.Name, regulationData.Name())
+		return
+	}
+
+	for _, move := range pokemon.Moves {
+		if !regulationData.AllowsMove(move) {
+			err = fmt.Errorf("move %q is disallowed by regulation %q", move.Name, regulationData.Name())
+			return
+		}
+	}
+
+	if !regulationData.AllowsAbility(pokemon.Ability) {
+		err = fmt.Errorf("ability is disallowed by regulation %q", regulationData.Name())
+		return
+	}
+
+	if !regulationData.AllowsItem(pokemon.Item) {
+		err = fmt.Errorf("item is disallowed by regulation %q", regulationData.Name())
+		return
 	}
 
 	return
@@ -124,9 +170,10 @@ func createPokemon(build PokemonConfig, mode StatMode) (pokemon Pokemon, err err
 	}
 
 	var (
-		alignment *natures.Nature = build.StatAlignment
-		nature    *natures.Nature = build.Nature
-		stats     StatSpread
+		alignment         *natures.Nature = build.StatAlignment
+		nature            *natures.Nature = build.Nature
+		calculationNature *natures.Nature
+		stats             StatSpread
 	)
 
 	if nature == nil {
@@ -147,17 +194,18 @@ func createPokemon(build PokemonConfig, mode StatMode) (pokemon Pokemon, err err
 		return
 	}
 
+	calculationNature = nature
 	if mode == StatModeChampions {
-		nature = alignment
+		calculationNature = alignment
 	}
 
-	if stats, err = CalculateStats(build.Species, build.Level, nature, build.EVs, build.IVs, build.StatPoints, mode); err != nil {
+	if stats, err = CalculateStats(build.Species, build.Level, calculationNature, build.EVs, build.IVs, build.StatPoints, mode); err != nil {
 		return
 	}
 
 	pokemon = Pokemon{
 		Species: build.Species, Moves: append([]*moves.Move(nil), build.Moves...), Ability: build.Ability,
-		Item: build.Item, Level: build.Level, Nature: build.Nature, StatAlignment: alignment,
+		Item: build.Item, Level: build.Level, Nature: nature, StatAlignment: alignment,
 		EVs: build.EVs, IVs: build.IVs, StatPoints: build.StatPoints, Stats: stats,
 		HP: stats.HP, MaxHP: stats.HP,
 	}
