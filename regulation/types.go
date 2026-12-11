@@ -16,10 +16,17 @@ const (
 	StatModeTraditional
 )
 
+// Format defines how many Pokémon can be active on each battle side.
+type Format struct {
+	name                 string
+	activePokemonPerSide []int
+}
+
 // Regulation stores immutable battle rules built from typed dex references.
 type Regulation struct {
 	name                 string
 	statMode             StatMode
+	format               Format
 	sameTypeAttackBonus  float64
 	megaEvolutionEnabled bool
 	whitelistedSpecies   map[*species.Species]struct{}

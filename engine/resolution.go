@@ -19,9 +19,9 @@ func (battle *Battle) ResolveTurn() (result TurnResult, err error) {
 		actions []PlayerAction
 	)
 
-	for _, player := range battle.state.Players {
+	for _, request := range battle.requests {
 		for _, action := range battle.actions {
-			if action.PlayerID == player.ID {
+			if action.RequestID == request.RequestID {
 				actions = append(actions, clonePlayerAction(action))
 				break
 			}
@@ -47,6 +47,10 @@ func (battle *Battle) ResolveTurn() (result TurnResult, err error) {
 		return
 	}
 
+	if err = normalizeWinnerSide(battle.state, &resolution); err != nil {
+		return
+	}
+
 	if err = validateResolution(battle.state, resolution); err != nil {
 		return
 	}
@@ -55,13 +59,14 @@ func (battle *Battle) ResolveTurn() (result TurnResult, err error) {
 	battle.state = cloneState(resolution.State)
 	battle.phase = PhaseAwaitingPresentation
 	battle.deadline = battle.clock.Now().Add(battle.presentationTimeLimit)
-	battle.acknowledgements = make(map[string]bool, len(battle.state.Players))
+	battle.acknowledgements = make(map[string]bool, len(battle.activePlayerIDs()))
 	result = TurnResult{
-		Turn:     turn,
-		Events:   cloneEvents(resolution.Events),
-		WinnerID: resolution.WinnerID,
-		Draw:     resolution.Draw,
-		Deadline: battle.deadline,
+		Turn:         turn,
+		Events:       cloneEvents(resolution.Events),
+		WinnerSideID: resolution.WinnerSideID,
+		WinnerID:     resolution.WinnerID,
+		Draw:         resolution.Draw,
+		Deadline:     battle.deadline,
 	}
 
 	battle.result = &result
@@ -70,41 +75,73 @@ func (battle *Battle) ResolveTurn() (result TurnResult, err error) {
 
 // validateResolution ensures a resolver cannot change the battle's participant or team shape.
 func validateResolution(current StateSnapshot, resolution Resolution) (err error) {
+	if len(resolution.State.Sides) != len(current.Sides) {
+		err = fmt.Errorf("resolver changed the number of sides")
+		return
+	}
+
 	if len(resolution.State.Players) != len(current.Players) {
 		err = fmt.Errorf("resolver changed the number of players")
 		return
 	}
 
-	if resolution.Draw && resolution.WinnerID != "" {
+	if resolution.Draw && (resolution.WinnerSideID != "" || resolution.WinnerID != "") {
 		err = fmt.Errorf("resolution cannot have both a winner and a draw")
 		return
 	}
 
-	if resolution.WinnerID != "" {
+	if resolution.WinnerSideID != "" {
 		var winnerFound bool
-		for _, player := range current.Players {
-			if player.ID == resolution.WinnerID {
+		for _, side := range current.Sides {
+			if side.ID == resolution.WinnerSideID && !side.Forfeited {
 				winnerFound = true
 				break
 			}
 		}
 
 		if !winnerFound {
-			err = fmt.Errorf("resolver selected an unknown winner %q", resolution.WinnerID)
+			err = fmt.Errorf("resolver selected an unknown winner side %q", resolution.WinnerSideID)
+			return
+		}
+	}
+
+	if resolution.WinnerID != "" {
+		var winnerFound bool
+		for _, player := range current.Players {
+			if player.ID == resolution.WinnerID && !isSideForfeited(current.Sides, player.SideID) && (resolution.WinnerSideID == "" || player.SideID == resolution.WinnerSideID) {
+				winnerFound = true
+				break
+			}
+		}
+
+		if !winnerFound {
+			err = fmt.Errorf("resolver selected an unknown winner participant %q", resolution.WinnerID)
+			return
+		}
+	}
+
+	for index, side := range current.Sides {
+		var updated Side = resolution.State.Sides[index]
+		if updated.ID != side.ID || updated.ActiveSlots != side.ActiveSlots || updated.Forfeited != side.Forfeited || !sameStrings(updated.PlayerIDs, side.PlayerIDs) {
+			err = fmt.Errorf("resolver changed side identity or format at slot %d", index)
 			return
 		}
 	}
 
 	for index, player := range current.Players {
 		var updated Player = resolution.State.Players[index]
-		if updated.ID != player.ID || len(updated.Team) != len(player.Team) {
+		if updated.ID != player.ID || updated.SideID != player.SideID || len(updated.Team) != len(player.Team) || len(updated.ActiveIndices) != len(player.ActiveIndices) {
 			err = fmt.Errorf("resolver changed player or team identity at slot %d", index)
 			return
 		}
 
-		if updated.ActiveIndex < 0 || updated.ActiveIndex >= len(updated.Team) {
-			err = fmt.Errorf("resolver returned an invalid active team index for player %q", updated.ID)
-			return
+		var activeIndices map[int]bool = make(map[int]bool, len(updated.ActiveIndices))
+		for _, activeIndex := range updated.ActiveIndices {
+			if activeIndex < 0 || activeIndex >= len(updated.Team) || activeIndices[activeIndex] {
+				err = fmt.Errorf("resolver returned invalid active team slots for player %q", updated.ID)
+				return
+			}
+			activeIndices[activeIndex] = true
 		}
 
 		for teamIndex := range updated.Team {
@@ -115,5 +152,45 @@ func validateResolution(current StateSnapshot, resolution Resolution) (err error
 		}
 	}
 
+	return
+}
+
+// isSideForfeited reports whether the named side has already forfeited.
+func isSideForfeited(sides []Side, sideID string) (forfeited bool) {
+	for _, side := range sides {
+		if side.ID == sideID {
+			forfeited = side.Forfeited
+			return
+		}
+	}
+	return
+}
+
+// normalizeWinnerSide maps the legacy winner participant ID to its side.
+func normalizeWinnerSide(state StateSnapshot, resolution *Resolution) (err error) {
+	if resolution.WinnerID == "" || resolution.WinnerSideID != "" {
+		return
+	}
+	for _, player := range state.Players {
+		if player.ID == resolution.WinnerID {
+			resolution.WinnerSideID = player.SideID
+			return
+		}
+	}
+	err = fmt.Errorf("resolver selected an unknown winner participant %q", resolution.WinnerID)
+	return
+}
+
+// sameStrings reports whether two ordered participant ID lists match.
+func sameStrings(first, second []string) (same bool) {
+	if len(first) != len(second) {
+		return
+	}
+	for index := range first {
+		if first[index] != second[index] {
+			return
+		}
+	}
+	same = true
 	return
 }

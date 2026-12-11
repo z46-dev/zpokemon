@@ -19,6 +19,12 @@ func (regulation *Regulation) StatMode() (mode StatMode) {
 	return
 }
 
+// Format returns a detached copy of the active-slot format.
+func (regulation *Regulation) Format() (format Format) {
+	format = cloneFormat(regulation.format)
+	return
+}
+
 // SameTypeAttackBonus returns the configured same-type attack multiplier.
 func (regulation *Regulation) SameTypeAttackBonus() (multiplier float64) {
 	multiplier = regulation.sameTypeAttackBonus

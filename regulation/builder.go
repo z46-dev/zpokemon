@@ -14,6 +14,7 @@ import (
 type Builder struct {
 	name                 string
 	statMode             StatMode
+	format               Format
 	sameTypeAttackBonus  float64
 	megaEvolutionEnabled bool
 	whitelistedSpecies   []*species.Species
@@ -28,7 +29,14 @@ type Builder struct {
 
 // NewRegulation starts a custom Champions-style ruleset with standard STAB.
 func NewRegulation() (builder *Builder) {
-	builder = &Builder{name: "Custom", statMode: StatModeChampions, sameTypeAttackBonus: 1.5}
+	builder = &Builder{name: "Custom", statMode: StatModeChampions, format: SinglesFormat(), sameTypeAttackBonus: 1.5}
+	return
+}
+
+// SetFormat selects active Pokémon counts per side for battles using this regulation.
+func (builder *Builder) SetFormat(format Format) (updated *Builder) {
+	builder.format = cloneFormat(format)
+	updated = builder
 	return
 }
 
@@ -141,6 +149,10 @@ func (builder *Builder) Build() (regulation *Regulation, err error) {
 		err = fmt.Errorf("same-type attack bonus must be finite and nonnegative")
 		return
 	}
+	
+	if err = validateFormat(builder.format); err != nil {
+		return
+	}
 
 	var (
 		whitelistedSpecies   map[*species.Species]struct{}
@@ -186,7 +198,7 @@ func (builder *Builder) Build() (regulation *Regulation, err error) {
 	}
 
 	regulation = &Regulation{
-		name: builder.name, statMode: builder.statMode, sameTypeAttackBonus: builder.sameTypeAttackBonus,
+		name: builder.name, statMode: builder.statMode, format: cloneFormat(builder.format), sameTypeAttackBonus: builder.sameTypeAttackBonus,
 		megaEvolutionEnabled: builder.megaEvolutionEnabled,
 		whitelistedSpecies:   whitelistedSpecies, blacklistedSpecies: blacklistedSpecies,
 		whitelistedMoves: whitelistedMoves, blacklistedMoves: blacklistedMoves,

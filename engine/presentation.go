@@ -29,7 +29,7 @@ func (battle *Battle) AcknowledgePresentation(playerID string, turn uint64) (upd
 	}
 
 	battle.acknowledgements[playerID] = true
-	if len(battle.acknowledgements) == len(battle.state.Players) {
+	if len(battle.acknowledgements) == len(battle.activePlayerIDs()) {
 		battle.advanceAfterPresentation()
 	}
 
@@ -59,36 +59,61 @@ func (battle *Battle) AdvanceDeadlines() (update Update) {
 
 // expireActions records a forfeit for each player who missed the shared deadline.
 func (battle *Battle) expireActions() {
-	var missing []string
-	for _, player := range battle.state.Players {
+	var (
+		missingPlayers   map[string]bool = make(map[string]bool)
+		missingPlayerIDs []string
+	)
+
+	for _, request := range battle.requests {
 		var submitted bool
 		for _, action := range battle.actions {
-			if action.PlayerID == player.ID {
+			if action.RequestID == request.RequestID {
 				submitted = true
 				break
 			}
 		}
 
 		if !submitted {
-			missing = append(missing, player.ID)
+			if !missingPlayers[request.PlayerID] {
+				missingPlayers[request.PlayerID] = true
+				missingPlayerIDs = append(missingPlayerIDs, request.PlayerID)
+			}
 		}
 	}
 
 	var result TurnResult = TurnResult{Turn: battle.state.Turn}
-	for _, playerID := range missing {
+	for _, playerID := range missingPlayerIDs {
 		result.Events = append(result.Events, Event{Kind: EventTimeout, PlayerID: playerID})
-	}
-
-	if len(missing) == 1 {
 		for _, player := range battle.state.Players {
-			if player.ID != missing[0] {
-				result.WinnerID = player.ID
+			if player.ID == playerID {
+				battle.forfeitedSides[player.SideID] = true
+				for sideIndex := range battle.state.Sides {
+					if battle.state.Sides[sideIndex].ID == player.SideID {
+						battle.state.Sides[sideIndex].Forfeited = true
+						break
+					}
+				}
+
 				break
 			}
 		}
 	}
 
-	if len(missing) == len(battle.state.Players) {
+	var remainingSides []Side
+	for _, side := range battle.state.Sides {
+		if !battle.forfeitedSides[side.ID] {
+			remainingSides = append(remainingSides, side)
+		}
+	}
+
+	if len(remainingSides) == 1 {
+		result.WinnerSideID = remainingSides[0].ID
+		if len(remainingSides[0].PlayerIDs) == 1 {
+			result.WinnerID = remainingSides[0].PlayerIDs[0]
+		}
+	}
+
+	if len(remainingSides) == 0 {
 		result.Draw = true
 	}
 
@@ -96,12 +121,12 @@ func (battle *Battle) expireActions() {
 	battle.deadline = battle.clock.Now().Add(battle.presentationTimeLimit)
 	result.Deadline = battle.deadline
 	battle.result = &result
-	battle.acknowledgements = make(map[string]bool, len(battle.state.Players))
+	battle.acknowledgements = make(map[string]bool, len(battle.activePlayerIDs()))
 }
 
 // advanceAfterPresentation either finishes the battle or starts the next action window.
 func (battle *Battle) advanceAfterPresentation() {
-	if battle.result != nil && (battle.result.WinnerID != "" || battle.result.Draw) {
+	if battle.result != nil && (battle.result.WinnerSideID != "" || battle.result.WinnerID != "" || battle.result.Draw) {
 		battle.phase = PhaseFinished
 		battle.requests = nil
 		return

@@ -59,22 +59,33 @@ type PokemonConfig struct {
 	StatPoints StatSpread
 }
 
-// Player stores a participant's team and active team index.
+// Player stores a participant's team and currently active team slots.
 type Player struct {
-	ID          string
-	Name        string
-	Team        []Pokemon
-	ActiveIndex int
+	ID            string
+	SideID        string
+	Name          string
+	Team          []Pokemon
+	ActiveIndices []int
 }
 
-// StateSnapshot is a detached view of the battle state at one turn.
+// Side groups participants that share the same victory condition.
+type Side struct {
+	ID          string
+	PlayerIDs   []string
+	ActiveSlots int
+	Forfeited   bool
+}
+
+// StateSnapshot is a detached view of all battle sides and participants at one turn.
 type StateSnapshot struct {
 	Turn    uint64
+	Sides   []Side
 	Players []Player
 }
 
-// PokemonTarget identifies a combatant without a transport-specific address.
+// PokemonTarget identifies a combatant by side, participant, and team slot.
 type PokemonTarget struct {
+	SideID    string
 	PlayerID  string
 	TeamIndex int
 }
@@ -87,11 +98,12 @@ type Action struct {
 	SwitchTo int
 }
 
-// ActionRequest asks one player to choose before the shared deadline.
+// ActionRequest asks for one active Pokémon's action before the shared deadline.
 type ActionRequest struct {
 	RequestID uint64
 	Turn      uint64
 	PlayerID  string
+	Actor     PokemonTarget
 	Deadline  time.Time
 	Active    Pokemon
 	Moves     []*moves.Move
@@ -105,10 +117,12 @@ type ActionResponse struct {
 	Action    Action
 }
 
-// PlayerAction pairs a validated choice with its player.
+// PlayerAction pairs a validated choice with its acting Pokémon and participant.
 type PlayerAction struct {
-	PlayerID string
-	Action   Action
+	RequestID uint64
+	PlayerID  string
+	Actor     PokemonTarget
+	Action    Action
 }
 
 // Event carries a typed outcome that clients can present or tests can inspect.
@@ -123,16 +137,22 @@ type Event struct {
 
 // Resolution is the complete state and event output of resolving one turn.
 type Resolution struct {
-	State    StateSnapshot
-	Events   []Event
+	State  StateSnapshot
+	Events []Event
+	// WinnerSideID is the canonical winner for multi-participant sides.
+	WinnerSideID string
+	// WinnerID preserves the single-participant winner identifier for convenience.
 	WinnerID string
 	Draw     bool
 }
 
 // TurnResult records a completed resolution and its presentation deadline.
 type TurnResult struct {
-	Turn     uint64
-	Events   []Event
+	Turn   uint64
+	Events []Event
+	// WinnerSideID is the canonical winner for multi-participant sides.
+	WinnerSideID string
+	// WinnerID preserves the single-participant winner identifier for convenience.
 	WinnerID string
 	Draw     bool
 	Deadline time.Time
@@ -149,12 +169,25 @@ type Update struct {
 type PlayerConfig struct {
 	ID   string
 	Name string
-	Team []PokemonConfig
+	// ActiveSlots selects how many Pokémon this participant controls at once.
+	ActiveSlots int
+	// ActiveTeamIndices optionally selects starting combatants instead of the first slots.
+	ActiveTeamIndices []int
+	Team              []PokemonConfig
+}
+
+// SideConfig defines a battle side and the participants controlling it.
+type SideConfig struct {
+	ID      string
+	Players []PlayerConfig
 }
 
 // Config sets up an in-memory battle and its timing behavior.
 type Config struct {
-	Players               []PlayerConfig
+	// Players is a two-side shorthand; use Sides when participants share sides.
+	Players []PlayerConfig
+	// Sides groups participants and must match the configured regulation format.
+	Sides                 []SideConfig
 	ActionTimeLimit       time.Duration
 	PresentationTimeLimit time.Duration
 	Regulation            *regulation.Regulation
@@ -179,6 +212,7 @@ type Battle struct {
 	acknowledgements      map[string]bool
 	result                *TurnResult
 	resolutionInFlight    bool
+	forfeitedSides        map[string]bool
 }
 
 const (

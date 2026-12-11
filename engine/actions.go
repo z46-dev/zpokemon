@@ -30,30 +30,42 @@ func (battle *Battle) SubmitAction(response ActionResponse) (allReady bool, err 
 
 	var request *ActionRequest
 	for index := range battle.requests {
-		if battle.requests[index].PlayerID == response.PlayerID {
+		if battle.requests[index].RequestID == response.RequestID && battle.requests[index].PlayerID == response.PlayerID {
 			request = &battle.requests[index]
 			break
 		}
 	}
 
-	if request == nil || request.RequestID != response.RequestID {
+	if request == nil {
 		err = fmt.Errorf("action response does not match a current request")
 		return
 	}
 
 	for _, submitted := range battle.actions {
-		if submitted.PlayerID == response.PlayerID {
-			err = fmt.Errorf("player %q already submitted an action", response.PlayerID)
+		if submitted.RequestID == response.RequestID {
+			err = fmt.Errorf("request %d already has an action", response.RequestID)
 			return
 		}
 	}
 
-	if err = battle.validateAction(response.PlayerID, response.Action); err != nil {
+	if err = battle.validateAction(request.Actor, response.Action); err != nil {
 		return
 	}
 
-	battle.actions = append(battle.actions, PlayerAction{PlayerID: response.PlayerID, Action: cloneAction(response.Action)})
-	allReady = len(battle.actions) == len(battle.state.Players)
+	if response.Action.Kind == ActionSwitch {
+		for _, submitted := range battle.actions {
+			if submitted.PlayerID == response.PlayerID && submitted.Action.Kind == ActionSwitch && submitted.Action.SwitchTo == response.Action.SwitchTo {
+				err = fmt.Errorf("player %q cannot switch two active Pokémon into the same team slot", response.PlayerID)
+				return
+			}
+		}
+	}
+
+	battle.actions = append(battle.actions, PlayerAction{
+		RequestID: response.RequestID, PlayerID: response.PlayerID, Actor: request.Actor, Action: cloneAction(response.Action),
+	})
+
+	allReady = len(battle.actions) == len(battle.requests)
 	if allReady {
 		battle.phase = PhaseResolving
 	}
@@ -61,22 +73,32 @@ func (battle *Battle) SubmitAction(response ActionResponse) (allReady bool, err 
 	return
 }
 
-// validateAction checks that a choice is available to the responding player.
-func (battle *Battle) validateAction(playerID string, action Action) (err error) {
+// validateAction checks that a choice is available to the responding combatant.
+func (battle *Battle) validateAction(actor PokemonTarget, action Action) (err error) {
 	var player *Player
 	for index := range battle.state.Players {
-		if battle.state.Players[index].ID == playerID {
+		if battle.state.Players[index].ID == actor.PlayerID && battle.state.Players[index].SideID == actor.SideID {
 			player = &battle.state.Players[index]
 			break
 		}
 	}
 
 	if player == nil {
-		err = fmt.Errorf("unknown player %q", playerID)
+		err = fmt.Errorf("unknown acting Pokémon owner %q", actor.PlayerID)
 		return
 	}
 
-	var active *Pokemon = &player.Team[player.ActiveIndex]
+	if !containsIndex(player.ActiveIndices, actor.TeamIndex) {
+		err = fmt.Errorf("acting Pokémon is not active")
+		return
+	}
+
+	var active *Pokemon = &player.Team[actor.TeamIndex]
+	if active.HP <= 0 && action.Kind != ActionSwitch {
+		err = fmt.Errorf("a fainted Pokémon must switch out")
+		return
+	}
+
 	switch action.Kind {
 	case ActionUseMove:
 		if action.Move == nil {
@@ -102,7 +124,7 @@ func (battle *Battle) validateAction(playerID string, action Action) (err error)
 			return
 		}
 	case ActionSwitch:
-		if action.SwitchTo < 0 || action.SwitchTo >= len(player.Team) || action.SwitchTo == player.ActiveIndex {
+		if action.SwitchTo < 0 || action.SwitchTo >= len(player.Team) || containsIndex(player.ActiveIndices, action.SwitchTo) {
 			err = fmt.Errorf("switch target is not a different team slot")
 			return
 		}
@@ -122,8 +144,8 @@ func (battle *Battle) validateAction(playerID string, action Action) (err error)
 // validTarget reports whether a target identifies a living combatant in this battle.
 func (battle *Battle) validTarget(target PokemonTarget) (valid bool) {
 	for _, player := range battle.state.Players {
-		if player.ID == target.PlayerID && target.TeamIndex >= 0 && target.TeamIndex < len(player.Team) {
-			valid = player.Team[target.TeamIndex].HP > 0
+		if player.ID == target.PlayerID && (target.SideID == "" || player.SideID == target.SideID) && !battle.forfeitedSides[player.SideID] && target.TeamIndex >= 0 && target.TeamIndex < len(player.Team) {
+			valid = containsIndex(player.ActiveIndices, target.TeamIndex) && player.Team[target.TeamIndex].HP > 0
 			return
 		}
 	}
@@ -142,9 +164,9 @@ func (battle *Battle) PendingActions() (actions []PlayerAction, err error) {
 	}
 
 	actions = make([]PlayerAction, 0, len(battle.actions))
-	for _, player := range battle.state.Players {
+	for _, request := range battle.requests {
 		for _, action := range battle.actions {
-			if action.PlayerID == player.ID {
+			if action.RequestID == request.RequestID {
 				actions = append(actions, clonePlayerAction(action))
 				break
 			}

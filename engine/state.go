@@ -49,8 +49,19 @@ func (battle *Battle) currentUpdate() (update Update) {
 func (battle *Battle) hasPlayer(playerID string) (found bool) {
 	for _, player := range battle.state.Players {
 		if player.ID == playerID {
-			found = true
+			found = !battle.forfeitedSides[player.SideID]
 			return
+		}
+	}
+
+	return
+}
+
+// activePlayerIDs returns participants who have not forfeited their side.
+func (battle *Battle) activePlayerIDs() (playerIDs []string) {
+	for _, player := range battle.state.Players {
+		if !battle.forfeitedSides[player.SideID] {
+			playerIDs = append(playerIDs, player.ID)
 		}
 	}
 
@@ -60,11 +71,17 @@ func (battle *Battle) hasPlayer(playerID string) (found bool) {
 // cloneState copies mutable team and move slices while preserving immutable dex pointers.
 func cloneState(state StateSnapshot) (copyOfState StateSnapshot) {
 	copyOfState.Turn = state.Turn
-	copyOfState.Players = make([]Player, len(state.Players))
+	copyOfState.Sides = make([]Side, len(state.Sides))
+	for index, side := range state.Sides {
+		copyOfState.Sides[index] = side
+		copyOfState.Sides[index].PlayerIDs = append([]string(nil), side.PlayerIDs...)
+	}
 
+	copyOfState.Players = make([]Player, len(state.Players))
 	for index, player := range state.Players {
 		copyOfState.Players[index] = player
 		copyOfState.Players[index].Team = clonePokemon(player.Team)
+		copyOfState.Players[index].ActiveIndices = append([]int(nil), player.ActiveIndices...)
 	}
 
 	return
@@ -96,7 +113,10 @@ func cloneAction(action Action) (copyOfAction Action) {
 
 // clonePlayerAction copies the action and its optional target.
 func clonePlayerAction(action PlayerAction) (copyOfAction PlayerAction) {
-	copyOfAction = PlayerAction{PlayerID: action.PlayerID, Action: cloneAction(action.Action)}
+	copyOfAction = PlayerAction{
+		RequestID: action.RequestID, PlayerID: action.PlayerID, Actor: action.Actor, Action: cloneAction(action.Action),
+	}
+
 	return
 }
 

@@ -2,13 +2,13 @@ package regulation
 
 // Champions returns open legality filters with Champions stats and standard STAB.
 func Champions() (regulation *Regulation) {
-	regulation = &Regulation{name: "Champions", statMode: StatModeChampions, sameTypeAttackBonus: 1.5}
+	regulation = &Regulation{name: "Champions", statMode: StatModeChampions, format: SinglesFormat(), sameTypeAttackBonus: 1.5}
 	return
 }
 
 // Traditional returns open legality filters with level, EV, and IV stat rules.
 func Traditional() (regulation *Regulation) {
-	regulation = &Regulation{name: "Traditional", statMode: StatModeTraditional, sameTypeAttackBonus: 1.5}
+	regulation = &Regulation{name: "Traditional", statMode: StatModeTraditional, format: SinglesFormat(), sameTypeAttackBonus: 1.5}
 	return
 }
 
