@@ -130,6 +130,7 @@ type Event struct {
 	Kind         EventKind
 	PlayerID     string
 	PokemonIndex int
+	Actor        PokemonTarget
 	Move         *moves.Move
 	Target       *PokemonTarget
 	Amount       int
@@ -223,5 +224,9 @@ const (
 	ActionUseMove             ActionKind = "use-move"
 	ActionSwitch              ActionKind = "switch"
 	EventMoveUsed             EventKind  = "move-used"
+	EventMoveMissed           EventKind  = "move-missed"
+	EventMoveImmune           EventKind  = "move-immune"
+	EventMoveFailed           EventKind  = "move-failed"
+	EventPokemonFainted       EventKind  = "pokemon-fainted"
 	EventTimeout              EventKind  = "timeout"
 )
