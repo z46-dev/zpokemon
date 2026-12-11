@@ -6,16 +6,16 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/z46-dev/zpokemon/dex/creatures"
 	"github.com/z46-dev/zpokemon/dex/moves"
+	"github.com/z46-dev/zpokemon/dex/species"
 )
 
 type (
 	// Learnset contains a species' move sources and additional Showdown metadata.
 	Learnset struct {
-		Species      *creatures.Creature `json:"species"`
-		Moves        []LearnedMove       `json:"moves"`
-		ShowdownData json.RawMessage     `json:"showdownData,omitempty"`
+		Species      *species.Species `json:"species"`
+		Moves        []LearnedMove    `json:"moves"`
+		ShowdownData json.RawMessage  `json:"showdownData,omitempty"`
 	}
 
 	// Catalog stores species learnsets for iteration and lookup.
@@ -68,8 +68,8 @@ func (catalog *Catalog) All() (entries []*Learnset) {
 	return
 }
 
-// BySpecies finds a learnset using its creature pointer.
-func (catalog *Catalog) BySpecies(species *creatures.Creature) (learnset *Learnset, found bool) {
+// BySpecies finds a learnset using its species pointer.
+func (catalog *Catalog) BySpecies(species *species.Species) (learnset *Learnset, found bool) {
 	if catalog != nil && species != nil {
 		learnset, found = catalog.byID[normalize(species.ID)]
 	}

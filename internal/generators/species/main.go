@@ -19,7 +19,7 @@ type (
 		Output string `arg:"required" help:"path to generated Go file"`
 	}
 
-	creatureData struct {
+	speciesData struct {
 		Number           int                `json:"num"`
 		Name             string             `json:"name"`
 		Types            []string           `json:"types"`
@@ -74,19 +74,19 @@ type (
 		Speed          int `json:"spe"`
 	}
 
-	generatedCreature struct {
+	generatedSpecies struct {
 		ID           string
-		Data         creatureData
+		Data         speciesData
 		ShowdownData json.RawMessage
 	}
 )
 
-// Generates the Go lookup tables and creature records from the full Showdown Pokédex.
+// Generates the Go lookup tables and species records from the full Showdown Pokédex.
 func main() {
 	var (
 		args       arguments
 		sourceData map[string]json.RawMessage
-		creatures  []generatedCreature
+		species    []generatedSpecies
 		data       []byte
 		output     bytes.Buffer
 		err        error
@@ -102,53 +102,53 @@ func main() {
 		fail(err)
 	}
 
-	if creatures, err = decodeCreatures(sourceData); err != nil {
+	if species, err = decodeSpecies(sourceData); err != nil {
 		fail(err)
 	}
 
-	if err = validate(creatures); err != nil {
+	if err = validate(species); err != nil {
 		fail(err)
 	}
 
 	writeGeneratedHeader(&output)
-	writeByNumber(&output, creatures)
-	writeByName(&output, creatures)
-	writeByID(&output, creatures)
-	writeReferenceInit(&output, creatures)
-	writeCatalog(&output, creatures)
+	writeByNumber(&output, species)
+	writeByName(&output, species)
+	writeByID(&output, species)
+	writeReferenceInit(&output, species)
+	writeCatalog(&output, species)
 
 	if err = generators.FormatAndWrite(args.Output, output.Bytes()); err != nil {
 		fail(err)
 	}
 }
 
-// Decodes Showdown's keyed Pokédex records into deterministic creature order.
-func decodeCreatures(source map[string]json.RawMessage) (creatures []generatedCreature, err error) {
+// Decodes Showdown's keyed Pokédex records into deterministic species order.
+func decodeSpecies(source map[string]json.RawMessage) (species []generatedSpecies, err error) {
 	var ids []string
 	for id := range source {
 		ids = append(ids, id)
 	}
 
 	sort.Strings(ids)
-	creatures = make([]generatedCreature, 0, len(ids))
+	species = make([]generatedSpecies, 0, len(ids))
 	for _, id := range ids {
-		var item creatureData
+		var item speciesData
 
 		if err = json.Unmarshal(source[id], &item); err != nil {
-			err = fmt.Errorf("decode creature %q: %w", id, err)
+			err = fmt.Errorf("decode species %q: %w", id, err)
 			return
 		}
 
-		creatures = append(creatures, generatedCreature{ID: id, Data: item, ShowdownData: bytes.TrimSpace(source[id])})
+		species = append(species, generatedSpecies{ID: id, Data: item, ShowdownData: bytes.TrimSpace(source[id])})
 	}
 
-	sort.Slice(creatures, func(left int, right int) (less bool) {
-		if creatures[left].Data.Number == creatures[right].Data.Number {
-			less = creatures[left].ID < creatures[right].ID
+	sort.Slice(species, func(left int, right int) (less bool) {
+		if species[left].Data.Number == species[right].Data.Number {
+			less = species[left].ID < species[right].ID
 			return
 		}
 
-		less = creatures[left].Data.Number < creatures[right].Data.Number
+		less = species[left].Data.Number < species[right].Data.Number
 		return
 	})
 
@@ -156,48 +156,48 @@ func decodeCreatures(source map[string]json.RawMessage) (creatures []generatedCr
 }
 
 // Checks source identities, type names, and generated Go lookup names.
-func validate(creatures []generatedCreature) (err error) {
+func validate(species []generatedSpecies) (err error) {
 	var (
-		ids           map[string]bool = make(map[string]bool, len(creatures))
-		idIdentifiers map[string]bool = make(map[string]bool, len(creatures))
-		names         map[string]bool = make(map[string]bool, len(creatures))
-		identifiers   map[string]bool = make(map[string]bool, len(creatures))
-		baseNumbers   map[int]bool    = make(map[int]bool, len(creatures))
+		ids           map[string]bool = make(map[string]bool, len(species))
+		idIdentifiers map[string]bool = make(map[string]bool, len(species))
+		names         map[string]bool = make(map[string]bool, len(species))
+		identifiers   map[string]bool = make(map[string]bool, len(species))
+		baseNumbers   map[int]bool    = make(map[int]bool, len(species))
 	)
 
-	for _, item := range creatures {
+	for _, item := range species {
 		if item.ID == "" || item.Data.Name == "" || (!item.Data.IsCosmeticForme && len(item.Data.Types) == 0) {
-			err = fmt.Errorf("invalid creature entry with ID %q", item.ID)
+			err = fmt.Errorf("invalid species entry with ID %q", item.ID)
 			return
 		}
 
 		idIdentifier := fieldName(item.ID)
 		if ids[item.ID] || idIdentifiers[idIdentifier] {
-			err = fmt.Errorf("duplicate creature ID or generated field %q", item.ID)
+			err = fmt.Errorf("duplicate species ID or generated field %q", item.ID)
 			return
 		}
 
 		var nameIdentifier string = fieldName(item.Data.Name)
 		if !generators.IsExportedIdentifier(nameIdentifier) {
-			err = fmt.Errorf("creature name %q cannot be used as a Go field", item.Data.Name)
+			err = fmt.Errorf("species name %q cannot be used as a Go field", item.Data.Name)
 			return
 		}
 
 		if names[item.Data.Name] || identifiers[nameIdentifier] {
-			err = fmt.Errorf("duplicate creature name or generated field %q", item.Data.Name)
+			err = fmt.Errorf("duplicate species name or generated field %q", item.Data.Name)
 			return
 		}
 
 		for _, itemType := range item.Data.Types {
 			if !types.Type(itemType).IsValid() {
-				err = fmt.Errorf("creature %q has invalid type %q", item.Data.Name, itemType)
+				err = fmt.Errorf("species %q has invalid type %q", item.Data.Name, itemType)
 				return
 			}
 		}
 
 		if isBaseForm(item.Data) && item.Data.Number > 0 {
 			if baseNumbers[item.Data.Number] {
-				err = fmt.Errorf("duplicate base creature number %d", item.Data.Number)
+				err = fmt.Errorf("duplicate base species number %d", item.Data.Number)
 				return
 			}
 
@@ -212,20 +212,20 @@ func validate(creatures []generatedCreature) (err error) {
 
 // Writes the generated file header and imports.
 func writeGeneratedHeader(output *bytes.Buffer) {
-	output.WriteString("// Code generated by go generate; DO NOT EDIT.\n\npackage creatures\n\nimport (\n\t\"encoding/json\"\n\t\"github.com/z46-dev/zpokemon/dex/abilities\"\n\t\"github.com/z46-dev/zpokemon/dex/items\"\n\t\"github.com/z46-dev/zpokemon/dex/moves\"\n\t\"github.com/z46-dev/zpokemon/dex/types\"\n)\n\n")
+	output.WriteString("// Code generated by go generate; DO NOT EDIT.\n\npackage species\n\nimport (\n\t\"encoding/json\"\n\t\"github.com/z46-dev/zpokemon/dex/abilities\"\n\t\"github.com/z46-dev/zpokemon/dex/items\"\n\t\"github.com/z46-dev/zpokemon/dex/moves\"\n\t\"github.com/z46-dev/zpokemon/dex/types\"\n)\n\n")
 }
 
 // Writes National Pokédex lookups for the base form of each numbered species.
-func writeByNumber(output *bytes.Buffer, creatures []generatedCreature) {
+func writeByNumber(output *bytes.Buffer, species []generatedSpecies) {
 	output.WriteString("var ByNumber = struct {\n")
-	for _, item := range creatures {
+	for _, item := range species {
 		if isBaseForm(item.Data) && item.Data.Number > 0 {
-			fmt.Fprintf(output, "\tN%04d *Creature\n", item.Data.Number)
+			fmt.Fprintf(output, "\tN%04d *Species\n", item.Data.Number)
 		}
 	}
 
 	output.WriteString("}{\n")
-	for _, item := range creatures {
+	for _, item := range species {
 		if isBaseForm(item.Data) && item.Data.Number > 0 {
 			fmt.Fprintf(output, "\tN%04d: ByID.%s,\n", item.Data.Number, fieldName(item.ID))
 		}
@@ -235,14 +235,14 @@ func writeByNumber(output *bytes.Buffer, creatures []generatedCreature) {
 }
 
 // Writes display-name lookups for all species and forms.
-func writeByName(output *bytes.Buffer, creatures []generatedCreature) {
+func writeByName(output *bytes.Buffer, species []generatedSpecies) {
 	output.WriteString("var ByName = struct {\n")
-	for _, item := range creatures {
-		fmt.Fprintf(output, "\t%s *Creature\n", fieldName(item.Data.Name))
+	for _, item := range species {
+		fmt.Fprintf(output, "\t%s *Species\n", fieldName(item.Data.Name))
 	}
 
 	output.WriteString("}{\n")
-	for _, item := range creatures {
+	for _, item := range species {
 		fmt.Fprintf(output, "\t%s: ByID.%s,\n", fieldName(item.Data.Name), fieldName(item.ID))
 	}
 
@@ -250,16 +250,16 @@ func writeByName(output *bytes.Buffer, creatures []generatedCreature) {
 }
 
 // Writes stable Showdown-ID lookups and full data records.
-func writeByID(output *bytes.Buffer, creatures []generatedCreature) {
+func writeByID(output *bytes.Buffer, species []generatedSpecies) {
 	output.WriteString("var ByID = struct {\n")
-	for _, item := range creatures {
-		fmt.Fprintf(output, "\t%s *Creature\n", fieldName(item.ID))
+	for _, item := range species {
+		fmt.Fprintf(output, "\t%s *Species\n", fieldName(item.ID))
 	}
 
 	output.WriteString("}{\n")
-	for _, item := range creatures {
-		fmt.Fprintf(output, "\t%s: &Creature{", fieldName(item.ID))
-		writeCreatureLiteral(output, item)
+	for _, item := range species {
+		fmt.Fprintf(output, "\t%s: &Species{", fieldName(item.ID))
+		writeSpeciesLiteral(output, item)
 		output.WriteString("},\n")
 	}
 
@@ -267,17 +267,17 @@ func writeByID(output *bytes.Buffer, creatures []generatedCreature) {
 }
 
 // Writes the package catalog using the same pointers as the named lookup tables.
-func writeCatalog(output *bytes.Buffer, creatures []generatedCreature) {
-	output.WriteString("var Pokedex = newCatalog(\n")
-	for _, item := range creatures {
+func writeCatalog(output *bytes.Buffer, species []generatedSpecies) {
+	output.WriteString("var SpeciesDex = newCatalog(\n")
+	for _, item := range species {
 		fmt.Fprintf(output, "\tByID.%s,\n", fieldName(item.ID))
 	}
 
 	output.WriteString(")\n")
 }
 
-// Writes typed creature fields and the complete original Showdown record.
-func writeCreatureLiteral(output *bytes.Buffer, item generatedCreature) {
+// Writes typed species fields and the complete original Showdown record.
+func writeSpeciesLiteral(output *bytes.Buffer, item generatedSpecies) {
 	var typeNames []string
 	for _, itemType := range item.Data.Types {
 		typeNames = append(typeNames, "types."+generators.ExportedIdentifier(itemType))
@@ -304,17 +304,17 @@ func writeCreatureLiteral(output *bytes.Buffer, item generatedCreature) {
 }
 
 // Writes typed cross-record references after all generated pointers exist.
-func writeReferenceInit(output *bytes.Buffer, creatures []generatedCreature) {
+func writeReferenceInit(output *bytes.Buffer, species []generatedSpecies) {
 	output.WriteString("func init() {\n")
-	for _, item := range creatures {
+	for _, item := range species {
 		var target string = "ByID." + fieldName(item.ID)
-		writeCreatureReference(output, target, "BaseSpecies", item.Data.BaseSpecies, creatures)
-		writeCreatureSlice(output, target, "OtherFormes", item.Data.OtherFormes, creatures)
-		writeCreatureSlice(output, target, "FormeOrder", item.Data.FormeOrder, creatures)
-		writeCreatureSlice(output, target, "CosmeticFormes", item.Data.CosmeticFormes, creatures)
-		writeCreatureReference(output, target, "Prevo", item.Data.Prevo, creatures)
-		writeCreatureSlice(output, target, "Evos", item.Data.Evos, creatures)
-		writeCreatureReference(output, target, "ChangesFrom", item.Data.ChangesFrom, creatures)
+		writeSpeciesReference(output, target, "BaseSpecies", item.Data.BaseSpecies, species)
+		writeSpeciesSlice(output, target, "OtherFormes", item.Data.OtherFormes, species)
+		writeSpeciesSlice(output, target, "FormeOrder", item.Data.FormeOrder, species)
+		writeSpeciesSlice(output, target, "CosmeticFormes", item.Data.CosmeticFormes, species)
+		writeSpeciesReference(output, target, "Prevo", item.Data.Prevo, species)
+		writeSpeciesSlice(output, target, "Evos", item.Data.Evos, species)
+		writeSpeciesReference(output, target, "ChangesFrom", item.Data.ChangesFrom, species)
 		writeAbilityReference(output, target, "RequiredAbility", item.Data.RequiredAbility)
 		writeMoveReference(output, target, "RequiredMove", item.Data.RequiredMove)
 		writeMoveReference(output, target, "EvoMove", item.Data.EvoMove)
@@ -326,17 +326,17 @@ func writeReferenceInit(output *bytes.Buffer, creatures []generatedCreature) {
 	output.WriteString("}\n\n")
 }
 
-// Writes one pointer reference to another generated creature record.
-func writeCreatureReference(output *bytes.Buffer, target string, field string, reference string, creatures []generatedCreature) {
+// Writes one pointer reference to another generated species record.
+func writeSpeciesReference(output *bytes.Buffer, target string, field string, reference string, species []generatedSpecies) {
 	if reference != "" {
-		if name, found := resolveCreatureName(reference, creatures); found {
+		if name, found := resolveSpeciesName(reference, species); found {
 			fmt.Fprintf(output, "\t%s.%s = ByName.%s\n", target, field, name)
 		}
 	}
 }
 
-// Writes a slice of pointers to generated creature records.
-func writeCreatureSlice(output *bytes.Buffer, target string, field string, references []string, creatures []generatedCreature) {
+// Writes a slice of pointers to generated species records.
+func writeSpeciesSlice(output *bytes.Buffer, target string, field string, references []string, species []generatedSpecies) {
 	if len(references) == 0 {
 		return
 	}
@@ -345,9 +345,9 @@ func writeCreatureSlice(output *bytes.Buffer, target string, field string, refer
 	output.WriteString(target)
 	output.WriteString(".")
 	output.WriteString(field)
-	output.WriteString(" = []*Creature{")
+	output.WriteString(" = []*Species{")
 	for _, reference := range references {
-		if name, found := resolveCreatureName(reference, creatures); found {
+		if name, found := resolveSpeciesName(reference, species); found {
 			output.WriteString("ByName.")
 			output.WriteString(name)
 			output.WriteString(",")
@@ -357,10 +357,10 @@ func writeCreatureSlice(output *bytes.Buffer, target string, field string, refer
 	output.WriteString("}\n")
 }
 
-// Resolves source names and IDs to generated creature record field names.
-func resolveCreatureName(reference string, creatures []generatedCreature) (name string, found bool) {
+// Resolves source names and IDs to generated species record field names.
+func resolveSpeciesName(reference string, species []generatedSpecies) (name string, found bool) {
 	var normalized string = normalizeReference(reference)
-	for _, item := range creatures {
+	for _, item := range species {
 		if normalizeReference(item.ID) == normalized || normalizeReference(item.Data.Name) == normalized {
 			name = fieldName(item.Data.Name)
 			found = true
@@ -452,7 +452,7 @@ func normalizeReference(reference string) (normalized string) {
 }
 
 // Writes optional, commonly used Showdown fields without dropping other source data.
-func writeOptionalFields(output *bytes.Buffer, item creatureData) {
+func writeOptionalFields(output *bytes.Buffer, item speciesData) {
 	fields := []struct {
 		name  string
 		value any
@@ -484,7 +484,7 @@ func literal(value any) (result string) {
 }
 
 // Identifies a base form from Showdown's form fields.
-func isBaseForm(item creatureData) (baseForm bool) {
+func isBaseForm(item speciesData) (baseForm bool) {
 	baseForm = item.Forme == "" || item.Name == item.BaseSpecies
 	return
 }

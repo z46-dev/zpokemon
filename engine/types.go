@@ -1,0 +1,192 @@
+// Package engine provides the transport-free battle lifecycle and state API.
+package engine
+
+import (
+	"sync"
+	"time"
+
+	"github.com/z46-dev/zpokemon/dex/abilities"
+	"github.com/z46-dev/zpokemon/dex/items"
+	"github.com/z46-dev/zpokemon/dex/moves"
+	"github.com/z46-dev/zpokemon/dex/natures"
+	"github.com/z46-dev/zpokemon/dex/species"
+)
+
+// Phase identifies the current battle lifecycle step.
+type Phase string
+
+// ActionKind identifies a player's structured battle choice.
+type ActionKind string
+
+// EventKind identifies a structured result event.
+type EventKind string
+
+// Pokemon stores one combatant's configured battle data and current HP.
+type Pokemon struct {
+	Species *species.Species
+	Moves   []*moves.Move
+	Ability *abilities.Ability
+	Item    *items.Item
+	// Level is retained for battle rules; Champions stat calculation ignores it.
+	Level  uint8
+	Nature *natures.Nature
+	// StatAlignment can differ from Nature when a mint changes stat modifiers.
+	StatAlignment *natures.Nature
+	// EVs and IVs apply in traditional stat mode; StatPoints apply in Champions mode.
+	EVs        StatSpread
+	IVs        StatSpread
+	StatPoints StatSpread
+	Stats      StatSpread
+	HP         int
+	MaxHP      int
+}
+
+// PokemonConfig describes a combatant's build before battle stats are calculated.
+type PokemonConfig struct {
+	Species *species.Species
+	Moves   []*moves.Move
+	Ability *abilities.Ability
+	Item    *items.Item
+	// Level is retained for battle rules; Champions stat calculation ignores it.
+	Level  uint8
+	Nature *natures.Nature
+	// StatAlignment can differ from Nature when a mint changes stat modifiers.
+	StatAlignment *natures.Nature
+	// EVs and IVs apply in traditional stat mode; StatPoints apply in Champions mode.
+	EVs        StatSpread
+	IVs        StatSpread
+	StatPoints StatSpread
+}
+
+// Player stores a participant's team and active team index.
+type Player struct {
+	ID          string
+	Name        string
+	Team        []Pokemon
+	ActiveIndex int
+}
+
+// StateSnapshot is a detached view of the battle state at one turn.
+type StateSnapshot struct {
+	Turn    uint64
+	Players []Player
+}
+
+// PokemonTarget identifies a combatant without a transport-specific address.
+type PokemonTarget struct {
+	PlayerID  string
+	TeamIndex int
+}
+
+// Action is a player's move or switch choice.
+type Action struct {
+	Kind     ActionKind
+	Move     *moves.Move
+	Target   *PokemonTarget
+	SwitchTo int
+}
+
+// ActionRequest asks one player to choose before the shared deadline.
+type ActionRequest struct {
+	RequestID uint64
+	Turn      uint64
+	PlayerID  string
+	Deadline  time.Time
+	Active    Pokemon
+	Moves     []*moves.Move
+	Switches  []int
+}
+
+// ActionResponse carries a structured choice for one request.
+type ActionResponse struct {
+	RequestID uint64
+	PlayerID  string
+	Action    Action
+}
+
+// PlayerAction pairs a validated choice with its player.
+type PlayerAction struct {
+	PlayerID string
+	Action   Action
+}
+
+// Event carries a typed outcome that clients can present or tests can inspect.
+type Event struct {
+	Kind         EventKind
+	PlayerID     string
+	PokemonIndex int
+	Move         *moves.Move
+	Target       *PokemonTarget
+	Amount       int
+}
+
+// Resolution is the complete state and event output of resolving one turn.
+type Resolution struct {
+	State    StateSnapshot
+	Events   []Event
+	WinnerID string
+	Draw     bool
+}
+
+// TurnResult records a completed resolution and its presentation deadline.
+type TurnResult struct {
+	Turn     uint64
+	Events   []Event
+	WinnerID string
+	Draw     bool
+	Deadline time.Time
+}
+
+// Update reports requests or a result produced by deadline advancement.
+type Update struct {
+	Phase    Phase
+	Requests []ActionRequest
+	Result   *TurnResult
+}
+
+// PlayerConfig configures one participant at battle creation.
+type PlayerConfig struct {
+	ID   string
+	Name string
+	Team []PokemonConfig
+}
+
+// Config sets up an in-memory battle and its timing behavior.
+type Config struct {
+	Players               []PlayerConfig
+	ActionTimeLimit       time.Duration
+	PresentationTimeLimit time.Duration
+	StatMode              StatMode
+	Clock                 Clock
+	Resolver              TurnResolver
+}
+
+// Battle owns the authoritative state and advances it through action and presentation phases.
+type Battle struct {
+	mutex                 sync.Mutex
+	clock                 Clock
+	resolver              TurnResolver
+	actionTimeLimit       time.Duration
+	presentationTimeLimit time.Duration
+	statMode              StatMode
+	state                 StateSnapshot
+	phase                 Phase
+	deadline              time.Time
+	nextRequestID         uint64
+	requests              []ActionRequest
+	actions               []PlayerAction
+	acknowledgements      map[string]bool
+	result                *TurnResult
+	resolutionInFlight    bool
+}
+
+const (
+	PhaseAwaitingActions      Phase      = "awaiting-actions"
+	PhaseResolving            Phase      = "resolving"
+	PhaseAwaitingPresentation Phase      = "awaiting-presentation"
+	PhaseFinished             Phase      = "finished"
+	ActionUseMove             ActionKind = "use-move"
+	ActionSwitch              ActionKind = "switch"
+	EventMoveUsed             EventKind  = "move-used"
+	EventTimeout              EventKind  = "timeout"
+)

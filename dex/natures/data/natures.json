@@ -1,0 +1,15 @@
+[
+  {"name":"Hardy","increased":"Attack","decreased":"Attack"}, {"name":"Lonely","increased":"Attack","decreased":"Defense"},
+  {"name":"Brave","increased":"Attack","decreased":"Speed"}, {"name":"Adamant","increased":"Attack","decreased":"SpecialAttack"},
+  {"name":"Naughty","increased":"Attack","decreased":"SpecialDefense"}, {"name":"Bold","increased":"Defense","decreased":"Attack"},
+  {"name":"Docile","increased":"Defense","decreased":"Defense"}, {"name":"Relaxed","increased":"Defense","decreased":"Speed"},
+  {"name":"Impish","increased":"Defense","decreased":"SpecialAttack"}, {"name":"Lax","increased":"Defense","decreased":"SpecialDefense"},
+  {"name":"Timid","increased":"Speed","decreased":"Attack"}, {"name":"Hasty","increased":"Speed","decreased":"Defense"},
+  {"name":"Serious","increased":"Speed","decreased":"Speed"}, {"name":"Jolly","increased":"Speed","decreased":"SpecialAttack"},
+  {"name":"Naive","increased":"Speed","decreased":"SpecialDefense"}, {"name":"Modest","increased":"SpecialAttack","decreased":"Attack"},
+  {"name":"Mild","increased":"SpecialAttack","decreased":"Defense"}, {"name":"Quiet","increased":"SpecialAttack","decreased":"Speed"},
+  {"name":"Bashful","increased":"SpecialAttack","decreased":"SpecialAttack"}, {"name":"Rash","increased":"SpecialAttack","decreased":"SpecialDefense"},
+  {"name":"Calm","increased":"SpecialDefense","decreased":"Attack"}, {"name":"Gentle","increased":"SpecialDefense","decreased":"Defense"},
+  {"name":"Sassy","increased":"SpecialDefense","decreased":"Speed"}, {"name":"Careful","increased":"SpecialDefense","decreased":"SpecialAttack"},
+  {"name":"Quirky","increased":"SpecialDefense","decreased":"SpecialDefense"}
+]

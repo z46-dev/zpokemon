@@ -1,0 +1,184 @@
+package engine
+
+import (
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/z46-dev/zpokemon/dex/moves"
+)
+
+// TestNewBattleCreatesSimultaneousRequests checks initial requests and available choices.
+func TestNewBattleCreatesSimultaneousRequests(t *testing.T) {
+	var (
+		clock  *fakeClock = &fakeClock{now: time.Date(2026, time.January, 1, 12, 0, 0, 0, time.UTC)}
+		config Config     = testConfig(clock, TurnResolverFunc(noOpResolver))
+		battle *Battle
+		err    error
+	)
+
+	if battle, err = NewBattle(config); err != nil {
+		t.Fatalf("create battle: %v", err)
+	}
+
+	var (
+		requests []ActionRequest = battle.Requests()
+		first    ActionRequest
+		second   ActionRequest
+	)
+
+	first, _ = requestFor(t, battle, "player-one")
+	second, _ = requestFor(t, battle, "player-two")
+	assert.Len(t, requests, 2)
+
+	assert.Equal(t, first.Deadline, second.Deadline)
+	assert.Equal(t, time.Minute, first.Deadline.Sub(clock.Now()))
+
+	assert.Equal(t, uint64(1), first.Turn)
+	assert.Equal(t, uint64(1), second.Turn)
+
+	assert.Equal(t, "Bulbasaur", first.Active.Species.Name)
+	assert.Equal(t, []int{1}, first.Switches)
+
+	assert.Equal(t, "Charmander", second.Active.Species.Name)
+	assert.Empty(t, second.Switches)
+}
+
+// TestNewBattleRejectsInvalidSetup checks required resolver, player count, and team validation.
+func TestNewBattleRejectsInvalidSetup(t *testing.T) {
+	var (
+		clock  *fakeClock = &fakeClock{now: time.Now()}
+		config Config     = testConfig(clock, TurnResolverFunc(noOpResolver))
+		err    error
+	)
+
+	config.Resolver = nil
+	_, err = NewBattle(config)
+	assert.Error(t, err)
+
+	config = testConfig(clock, TurnResolverFunc(noOpResolver))
+	config.Players = config.Players[:1]
+	_, err = NewBattle(config)
+	assert.Error(t, err)
+
+	config = testConfig(clock, TurnResolverFunc(noOpResolver))
+	config.Players[0].Team[0].Level = 0
+	_, err = NewBattle(config)
+	assert.Error(t, err)
+}
+
+// TestSubmitActionValidatesChoicesAndPreservesPlayerOrder checks action validation and ordering.
+func TestSubmitActionValidatesChoicesAndPreservesPlayerOrder(t *testing.T) {
+	var (
+		battle *Battle
+		err    error
+	)
+
+	if battle, err = NewBattle(testConfig(&fakeClock{now: time.Now()}, TurnResolverFunc(noOpResolver))); err != nil {
+		t.Fatalf("create battle: %v", err)
+	}
+
+	var firstRequest ActionRequest
+	firstRequest, _ = requestFor(t, battle, "player-one")
+	_, err = battle.SubmitAction(ActionResponse{
+		RequestID: firstRequest.RequestID,
+		PlayerID:  "player-one",
+		Action:    Action{Kind: ActionUseMove, Move: moves.ByID.Growl},
+	})
+	assert.Error(t, err)
+
+	_, err = battle.SubmitAction(ActionResponse{
+		RequestID: firstRequest.RequestID + 1,
+		PlayerID:  "player-one",
+		Action:    Action{Kind: ActionUseMove, Move: moves.ByID.Tackle},
+	})
+	assert.Error(t, err)
+
+	var ready bool
+	ready = submitMove(t, battle, "player-two", moves.ByID.Ember, nil)
+	assert.False(t, ready)
+
+	ready, err = battle.SubmitAction(ActionResponse{
+		RequestID: firstRequest.RequestID,
+		PlayerID:  "player-one",
+		Action: Action{
+			Kind:   ActionUseMove,
+			Move:   moves.ByID.Tackle,
+			Target: &PokemonTarget{PlayerID: "player-two", TeamIndex: 0},
+		},
+	})
+	assert.NoError(t, err)
+	assert.True(t, ready)
+
+	_, err = battle.SubmitAction(ActionResponse{
+		RequestID: firstRequest.RequestID,
+		PlayerID:  "player-one",
+		Action:    Action{Kind: ActionUseMove, Move: moves.ByID.Tackle},
+	})
+	assert.Error(t, err)
+
+	var actions []PlayerAction
+	if actions, err = battle.PendingActions(); err != nil {
+		t.Fatalf("get pending actions: %v", err)
+	}
+
+	assert.Len(t, actions, 2)
+	assert.Equal(t, "player-one", actions[0].PlayerID)
+	assert.Equal(t, "player-two", actions[1].PlayerID)
+}
+
+// TestResolveTurnCommitsStateAndWaitsForPresentation checks resolver output and acknowledgements.
+func TestResolveTurnCommitsStateAndWaitsForPresentation(t *testing.T) {
+	var (
+		resolver TurnResolverFunc = func(state StateSnapshot, actions []PlayerAction) (resolution Resolution, err error) {
+			state.Players[0].Team[0].HP -= 4
+			resolution.State = state
+			resolution.Events = []Event{{Kind: EventMoveUsed, PlayerID: "player-two", Move: moves.ByID.Tackle, Amount: 4}}
+			return
+		}
+		battle *Battle
+		err    error
+	)
+
+	if battle, err = NewBattle(testConfig(&fakeClock{now: time.Now()}, resolver)); err != nil {
+		t.Fatalf("create battle: %v", err)
+	}
+
+	submitMove(t, battle, "player-one", moves.ByID.Tackle, nil)
+	submitMove(t, battle, "player-two", moves.ByID.Ember, nil)
+
+	var result TurnResult
+	if result, err = battle.ResolveTurn(); err != nil {
+		t.Fatalf("resolve turn: %v", err)
+	}
+
+	assert.Len(t, result.Events, 1)
+	assert.Equal(t, 4, result.Events[0].Amount)
+
+	var (
+		state StateSnapshot
+		phase Phase
+	)
+
+	state, phase, _ = battle.Snapshot()
+	assert.Equal(t, PhaseAwaitingPresentation, phase)
+	assert.Equal(t, 116, state.Players[0].Team[0].HP)
+
+	state.Players[0].Team[0].HP = 1
+	var confirmed StateSnapshot
+	confirmed, _, _ = battle.Snapshot()
+	assert.Equal(t, 116, confirmed.Players[0].Team[0].HP)
+
+	var update Update
+	update, err = battle.AcknowledgePresentation("player-one", 1)
+	assert.NoError(t, err)
+	assert.Equal(t, PhaseAwaitingPresentation, update.Phase)
+
+	update, err = battle.AcknowledgePresentation("player-two", 1)
+	assert.NoError(t, err)
+	assert.Equal(t, PhaseAwaitingActions, update.Phase)
+	assert.Len(t, update.Requests, 2)
+
+	assert.Equal(t, uint64(2), update.Requests[0].Turn)
+	assert.Equal(t, uint64(2), update.Requests[1].Turn)
+}
