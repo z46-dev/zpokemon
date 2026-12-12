@@ -39,27 +39,105 @@ func (game *terminalBattle) showBattleOptions() {
 	game.choices.Clear()
 	game.choices.SetTitle(" Battle · choose a move ")
 	for _, move := range game.request.Moves {
-		if move.Category == moves.CategoryStatus || move.BasePower <= 0 || move.Target != moves.TargetNormal {
+		if !supportedMenuMove(move) {
 			continue
 		}
 
 		var (
 			selectedMove  *moves.Move = move
-			effectiveness string      = moveEffectiveness(game.view, move)
+			effectiveness string
 			priorityLabel string
 		)
+
+		if move.Category == moves.CategoryStatus {
+			effectiveness = "status"
+		} else {
+			effectiveness = moveEffectiveness(game.view, move)
+		}
 
 		if move.Priority != 0 {
 			priorityLabel = fmt.Sprintf(" · priority %+d", move.Priority)
 		}
 
-		game.choices.AddItem(fmt.Sprintf("%s · %s · %d power · %d%% acc · %s%s", move.Name, move.Type, move.BasePower, move.Accuracy, effectiveness, priorityLabel), "", 0, func() {
+		var description string
+		if move.Category == moves.CategoryStatus && move.AlwaysHits {
+			description = fmt.Sprintf("%s · status · always hits%s", move.Name, priorityLabel)
+		} else if move.Category == moves.CategoryStatus {
+			description = fmt.Sprintf("%s · status · %d%% acc%s", move.Name, move.Accuracy, priorityLabel)
+		} else if move.AlwaysHits {
+			description = fmt.Sprintf("%s · %s · %d power · always hits · %s%s", move.Name, move.Type, move.BasePower, effectiveness, priorityLabel)
+		} else {
+			description = fmt.Sprintf("%s · %s · %d power · %d%% acc · %s%s", move.Name, move.Type, move.BasePower, move.Accuracy, effectiveness, priorityLabel)
+		}
+
+		game.choices.AddItem(description, "", 0, func() {
 			game.submitPlayerAction(game.request, engine.Action{Kind: engine.ActionUseMove, Move: selectedMove})
 		})
 	}
 
 	game.addBackOption()
 	game.choices.SetCurrentItem(0)
+}
+
+// supportedMenuMove keeps the example aligned with mechanics implemented by the resolver.
+func supportedMenuMove(move *moves.Move) (supported bool) {
+	if move == nil {
+		return
+	}
+
+	if move.Category == moves.CategoryStatus {
+		switch move.Target {
+		case moves.TargetNormal, moves.TargetSelf, moves.TargetAllAdjacentFoes:
+		default:
+			return
+		}
+
+		if move.Effects.Status != "" && !supportedMenuStatus(move.Effects.Status) {
+			return
+		}
+
+		if move.Effects.SelfStatus != "" && !supportedMenuStatus(move.Effects.SelfStatus) {
+			return
+		}
+
+		if move.Effects.VolatileStatus != "" && !supportedMenuVolatile(move.Effects.VolatileStatus) {
+			return
+		}
+
+		if move.Effects.SelfVolatile != "" && !supportedMenuVolatile(move.Effects.SelfVolatile) {
+			return
+		}
+
+		if len(move.Effects.Secondaries) > 0 {
+			return
+		}
+
+		supported = move.Effects.Boosts != (moves.StatStages{}) || move.Effects.SelfBoosts != (moves.StatStages{}) || move.Effects.Status != "" || move.Effects.SelfStatus != "" || move.Effects.Heal != (moves.EffectRatio{}) || move.Effects.VolatileStatus != "" || move.Effects.SelfVolatile != ""
+		return
+	}
+
+	supported = (move.Category == moves.CategoryPhysical || move.Category == moves.CategorySpecial) && move.BasePower > 0 && (move.Target == moves.TargetNormal || move.Target == moves.TargetAllAdjacentFoes)
+	return
+}
+
+// supportedMenuVolatile matches volatile effects resolved by the current engine slice.
+func supportedMenuVolatile(status moves.VolatileStatus) (supported bool) {
+	switch status {
+	case moves.VolatileAquaring, moves.VolatileBanefulbunker, moves.VolatileBurningbulwark, moves.VolatileCharge, moves.VolatileConfusion, moves.VolatileDisable, moves.VolatileEncore, moves.VolatileEndure, moves.VolatileFlinch, moves.VolatileIngrain, moves.VolatileKingsshield, moves.VolatileLeechseed, moves.VolatileMagnetrise, moves.VolatileMaxguard, moves.VolatileNightmare, moves.VolatileObstruct, moves.VolatilePartiallytrapped, moves.VolatileProtect, moves.VolatileSaltcure, moves.VolatileSilktrap, moves.VolatileSmackdown, moves.VolatileSpikyshield, moves.VolatileSubstitute, moves.VolatileTarshot, moves.VolatileTaunt, moves.VolatileTelekinesis, moves.VolatileTorment, moves.VolatileYawn:
+		supported = true
+	}
+
+	return
+}
+
+// supportedMenuStatus matches the major status conditions resolved by the engine.
+func supportedMenuStatus(status moves.Status) (supported bool) {
+	switch status {
+	case moves.StatusBurn, moves.StatusFreeze, moves.StatusParalysis, moves.StatusPoison, moves.StatusToxic, moves.StatusSleep:
+		supported = true
+	}
+
+	return
 }
 
 // showSwitchOptions lists available reserves and a way back to the action menu.

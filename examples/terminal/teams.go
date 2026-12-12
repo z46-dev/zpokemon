@@ -2,27 +2,46 @@ package main
 
 import (
 	"github.com/z46-dev/zpokemon/dex/moves"
+	"github.com/z46-dev/zpokemon/dex/natures"
 	"github.com/z46-dev/zpokemon/dex/species"
 	"github.com/z46-dev/zpokemon/engine"
 )
 
-// playerTeam returns a fixed starter team with two damaging moves each.
+// playerTeam returns a ranked-style singles roster with Champions builds and complete movesets.
 func playerTeam() (team []engine.PokemonConfig) {
 	team = []engine.PokemonConfig{
-		{Species: species.ByID.Bulbasaur, Moves: []*moves.Move{moves.ByID.Vinewhip, moves.ByID.Tackle}, Level: 50},
-		{Species: species.ByID.Charmeleon, Moves: []*moves.Move{moves.ByID.Ember, moves.ByID.Scratch}, Level: 50},
-		{Species: species.ByID.Wartortle, Moves: []*moves.Move{moves.ByID.Watergun, moves.ByID.Bite}, Level: 50},
+		{
+			Species: species.ByID.Garchomp, Moves: []*moves.Move{moves.ByID.Dragonclaw, moves.ByID.Poisonjab, moves.ByID.Rockslide, moves.ByID.Swordsdance},
+			Nature: natures.ByName.Jolly, StatPoints: engine.StatSpread{HP: 2, Attack: 32, Speed: 32}, Level: 50,
+		},
+		{
+			Species: species.ByID.Primarina, Moves: []*moves.Move{moves.ByID.Moonblast, moves.ByID.Icebeam, moves.ByID.Psychic, moves.ByID.Energyball},
+			Nature: natures.ByName.Modest, StatPoints: engine.StatSpread{HP: 32, SpecialAttack: 32, Speed: 2}, Level: 50,
+		},
+		{
+			Species: species.ByID.Meowscarada, Moves: []*moves.Move{moves.ByID.Leafblade, moves.ByID.Playrough, moves.ByID.Knockoff, moves.ByID.Uturn},
+			Nature: natures.ByName.Jolly, StatPoints: engine.StatSpread{HP: 2, Attack: 32, Speed: 32}, Level: 50,
+		},
 	}
 
 	return
 }
 
-// aiTeam returns a fixed opposing team with simple move choices.
+// aiTeam returns a varied opposing roster with move sets using the same battle systems.
 func aiTeam() (team []engine.PokemonConfig) {
 	team = []engine.PokemonConfig{
-		{Species: species.ByID.Pikachu, Moves: []*moves.Move{moves.ByID.Thunderbolt, moves.ByID.Quickattack}, Level: 50},
-		{Species: species.ByID.Geodude, Moves: []*moves.Move{moves.ByID.Rockthrow, moves.ByID.Tackle}, Level: 50},
-		{Species: species.ByID.Pidgeotto, Moves: []*moves.Move{moves.ByID.Gust, moves.ByID.Quickattack}, Level: 50},
+		{
+			Species: species.ByID.Glimmora, Moves: []*moves.Move{moves.ByID.Sludgebomb, moves.ByID.Powergem, moves.ByID.Earthpower, moves.ByID.Energyball},
+			Nature: natures.ByName.Timid, StatPoints: engine.StatSpread{HP: 2, SpecialAttack: 32, Speed: 32}, Level: 50,
+		},
+		{
+			Species: species.ByID.Cinderace, Moves: []*moves.Move{moves.ByID.Pyroball, moves.ByID.Uturn, moves.ByID.Quickattack, moves.ByID.Doublekick},
+			Nature: natures.ByName.Jolly, StatPoints: engine.StatSpread{HP: 2, Attack: 32, Speed: 32}, Level: 50,
+		},
+		{
+			Species: species.ByID.Mimikyu, Moves: []*moves.Move{moves.ByID.Playrough, moves.ByID.Shadowclaw, moves.ByID.Shadowsneak, moves.ByID.Swordsdance},
+			Nature: natures.ByName.Jolly, StatPoints: engine.StatSpread{HP: 2, Attack: 32, Speed: 32}, Level: 50,
+		},
 	}
 
 	return

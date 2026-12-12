@@ -29,8 +29,19 @@ func (resolver *Resolver) damage(attacker, defender engine.Pokemon, move *moves.
 		return
 	}
 
+	attack = modifiedStat(attack, moveAttackStage(attacker, move))
+	defense = modifiedStat(defense, moveDefenseStage(defender, move))
+	if attacker.Status == moves.StatusBurn && move.Category == moves.CategoryPhysical {
+		attack /= 2
+	}
+
+	var basePower int = move.BasePower
+	if attacker.Charged && move.Type == types.Electric {
+		basePower *= 2
+	}
+
 	var (
-		base      int = (((2*int(attacker.Level)/5 + 2) * move.BasePower * attack / defense) / 50) + 2
+		base      int = (((2*int(attacker.Level)/5 + 2) * basePower * attack / defense) / 50) + 2
 		variation int
 	)
 
@@ -52,8 +63,28 @@ func (resolver *Resolver) damage(attacker, defender engine.Pokemon, move *moves.
 		base = int(math.Floor(float64(base) * resolver.rules.SameTypeAttackBonus()))
 	}
 
-	if effectiveness, err = types.Effectiveness(move.Type, defender.Species.Types...); err != nil {
-		return
+	if move.Type == types.Ground && (defender.MagnetRiseTurns > 0 || defender.TelekinesisTurns > 0) {
+		effectiveness = 0
+	} else {
+		var defendingTypes []types.Type = defender.Species.Types
+		if defender.Grounded {
+			defendingTypes = make([]types.Type, 0, len(defender.Species.Types))
+			for _, defendingType := range defender.Species.Types {
+				if defendingType != types.Flying {
+					defendingTypes = append(defendingTypes, defendingType)
+				}
+			}
+		}
+
+		if len(defendingTypes) == 0 {
+			effectiveness = 1
+		} else if effectiveness, err = types.Effectiveness(move.Type, defendingTypes...); err != nil {
+			return
+		}
+	}
+
+	if move.Type == types.Fire && defender.Tarred {
+		effectiveness *= 2
 	}
 
 	if effectiveness == 0 {
@@ -62,5 +93,27 @@ func (resolver *Resolver) damage(attacker, defender engine.Pokemon, move *moves.
 
 	base = max(int(math.Floor(float64(base)*effectiveness)), 1)
 	amount = base
+	return
+}
+
+// moveAttackStage selects the stage matching a move's damage category.
+func moveAttackStage(attacker engine.Pokemon, move *moves.Move) (stage int) {
+	if move.Category == moves.CategoryPhysical {
+		stage = attacker.Stages.Attack
+	} else {
+		stage = attacker.Stages.SpecialAttack
+	}
+
+	return
+}
+
+// moveDefenseStage selects the stage matching a move's damage category.
+func moveDefenseStage(defender engine.Pokemon, move *moves.Move) (stage int) {
+	if move.Category == moves.CategoryPhysical {
+		stage = defender.Stages.Defense
+	} else {
+		stage = defender.Stages.SpecialDefense
+	}
+
 	return
 }

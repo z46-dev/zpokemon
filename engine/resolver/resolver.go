@@ -6,7 +6,6 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/z46-dev/zpokemon/dex/moves"
 	"github.com/z46-dev/zpokemon/engine"
 )
 
@@ -18,6 +17,8 @@ func (resolver *Resolver) Resolve(state engine.StateSnapshot, actions []engine.P
 	}
 
 	resolution.State = state
+	resetTurnConditions(&resolution.State)
+
 	var (
 		switchedOut map[engine.PokemonTarget]engine.PokemonTarget = make(map[engine.PokemonTarget]engine.PokemonTarget)
 		moveActions []engine.PlayerAction
@@ -45,87 +46,15 @@ func (resolver *Resolver) Resolve(state engine.StateSnapshot, actions []engine.P
 	}
 
 	for _, entry := range ordered {
-		var actor *engine.Pokemon
-		if actor, err = activePokemon(&resolution.State, entry.action.Actor); err != nil {
+		if err = resolver.resolveMove(&resolution.State, entry.action, &resolution.Events); err != nil {
 			return
 		}
+	}
 
-		if actor.HP <= 0 {
-			resolution.Events = append(resolution.Events, eventFor(engine.EventMoveFailed, entry.action, nil, 0))
-			continue
-		}
-
-		var target engine.PokemonTarget
-		if target, err = resolver.selectTarget(resolution.State, entry.action); err != nil {
-			return
-		}
-
-		var move *moves.Move = entry.action.Action.Move
-		if move == nil || move.Category == moves.CategoryStatus || move.BasePower <= 0 || move.Target != moves.TargetNormal {
-			err = fmt.Errorf("resolver does not support this move")
-			return
-		}
-
-		if actor.Species == nil {
-			err = fmt.Errorf("acting Pokémon has no species")
-			return
-		}
-
-		var defender *engine.Pokemon
-		if defender, err = activePokemon(&resolution.State, target); err != nil {
-			return
-		}
-
-		if defender.HP <= 0 {
-			err = fmt.Errorf("target Pokémon has fainted")
-			return
-		}
-
-		if defender.Species == nil {
-			err = fmt.Errorf("target Pokémon has no species")
-			return
-		}
-
-		if !move.AlwaysHits {
-			if move.Accuracy < 1 || move.Accuracy > 100 {
-				err = fmt.Errorf("move %q has unsupported accuracy %d", move.Name, move.Accuracy)
-				return
-			}
-
-			var accuracyRoll int
-			if accuracyRoll, err = resolver.randomIntn(100); err != nil {
-				return
-			}
-
-			if accuracyRoll >= move.Accuracy {
-				resolution.Events = append(resolution.Events, eventFor(engine.EventMoveMissed, entry.action, &target, 0))
-				continue
-			}
-		}
-
-		var (
-			damage        int
-			effectiveness float64
-		)
-
-		if damage, effectiveness, err = resolver.damage(*actor, *defender, move); err != nil {
-			return
-		}
-
-		if effectiveness == 0 {
-			resolution.Events = append(resolution.Events, eventFor(engine.EventMoveImmune, entry.action, &target, 0))
-			continue
-		}
-
-		if damage > defender.HP {
-			damage = defender.HP
-		}
-
-		defender.HP -= damage
-		resolution.Events = append(resolution.Events, eventFor(engine.EventMoveUsed, entry.action, &target, damage))
-		if defender.HP == 0 {
-			resolution.Events = append(resolution.Events, eventFor(engine.EventPokemonFainted, entry.action, &target, 0))
-		}
+	clearFlinch(&resolution.State)
+	applyResidualDamage(&resolution.State, &resolution.Events)
+	if err = resolver.tickVolatileStatuses(&resolution.State, &resolution.Events); err != nil {
+		return
 	}
 
 	resolver.setWinner(&resolution)
@@ -235,7 +164,7 @@ func (resolver *Resolver) orderActions(state engine.StateSnapshot, actions []eng
 			return
 		}
 
-		ordered = append(ordered, orderedAction{action: action, priority: action.Action.Move.Priority, speed: actor.Stats.Speed, tieBreak: tieBreak})
+		ordered = append(ordered, orderedAction{action: action, priority: action.Action.Move.Priority, speed: effectiveSpeed(*actor), tieBreak: tieBreak})
 	}
 
 	sort.SliceStable(ordered, func(first, second int) bool {

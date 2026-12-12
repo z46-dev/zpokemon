@@ -34,12 +34,46 @@ type Pokemon struct {
 	// StatAlignment can differ from Nature when a mint changes stat modifiers.
 	StatAlignment *natures.Nature
 	// EVs and IVs apply in traditional stat mode; StatPoints apply in Champions mode.
-	EVs        StatSpread
-	IVs        StatSpread
-	StatPoints StatSpread
-	Stats      StatSpread
-	HP         int
-	MaxHP      int
+	EVs               StatSpread
+	IVs               StatSpread
+	StatPoints        StatSpread
+	Stats             StatSpread
+	HP                int
+	MaxHP             int
+	Status            moves.Status
+	SleepTurns        uint8
+	ToxicTurns        uint8
+	ConfusionTurns    uint8
+	TauntTurns        uint8
+	EncoreTurns       uint8
+	DisableTurns      uint8
+	YawnTurns         uint8
+	LeechSeeded       bool
+	LeechSeedSource   PokemonTarget
+	AquaRing          bool
+	Ingrained         bool
+	Nightmared        bool
+	SaltCured         bool
+	YawnSource        PokemonTarget
+	YawnMove          *moves.Move
+	PartialTrapTurns  uint8
+	PartialTrapSource PokemonTarget
+	MagnetRiseTurns   uint8
+	TelekinesisTurns  uint8
+	Charged           bool
+	Tarred            bool
+	Grounded          bool
+	EncoreMove        *moves.Move
+	DisabledMove      *moves.Move
+	LastMove          *moves.Move
+	Tormented         bool
+	Stages            moves.StatStages
+	SubstituteHP      int
+	Protecting        bool
+	Protection        moves.VolatileStatus
+	ProtectStreak     uint8
+	Enduring          bool
+	Flinched          bool
 }
 
 // PokemonConfig describes a combatant's build before battle stats are calculated.
@@ -127,13 +161,18 @@ type PlayerAction struct {
 
 // Event carries a typed outcome that clients can present or tests can inspect.
 type Event struct {
-	Kind         EventKind
-	PlayerID     string
-	PokemonIndex int
-	Actor        PokemonTarget
-	Move         *moves.Move
-	Target       *PokemonTarget
-	Amount       int
+	Kind           EventKind
+	PlayerID       string
+	PokemonIndex   int
+	Actor          PokemonTarget
+	Move           *moves.Move
+	Target         *PokemonTarget
+	Amount         int
+	HitCount       int
+	Status         moves.Status
+	Volatile       moves.VolatileStatus
+	VolatileActive bool
+	Stages         moves.StatStages
 }
 
 // Resolution is the complete state and event output of resolving one turn.
@@ -232,4 +271,15 @@ const (
 	EventPokemonSwitched      EventKind  = "pokemon-switched"
 	EventPokemonFainted       EventKind  = "pokemon-fainted"
 	EventTimeout              EventKind  = "timeout"
+	EventStatusChanged        EventKind  = "status-changed"
+	EventStatStagesChanged    EventKind  = "stat-stages-changed"
+	EventMoveBlocked          EventKind  = "move-blocked"
+	EventHealed               EventKind  = "healed"
+	EventProtected            EventKind  = "protected"
+	EventSubstituteCreated    EventKind  = "substitute-created"
+	EventSubstituteBroken     EventKind  = "substitute-broken"
+	EventResidualDamage       EventKind  = "residual-damage"
+	EventVolatileChanged      EventKind  = "volatile-changed"
+	EventConfusionDamage      EventKind  = "confusion-damage"
+	EventProtectionDamage     EventKind  = "protection-damage"
 )

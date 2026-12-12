@@ -24,11 +24,21 @@ type HealthReading struct {
 
 // PokemonView contains only information this player may see about one combatant.
 type PokemonView struct {
-	Species *species.Species
-	Level   uint8
-	Health  HealthReading
-	Active  bool
-	Moves   []*moves.Move
+	Species    *species.Species
+	Level      uint8
+	Health     HealthReading
+	Active     bool
+	Moves      []*moves.Move
+	Status     moves.Status
+	Confused   bool
+	Drowsy     bool
+	Seeded     bool
+	Trapped    bool
+	Rooted     bool
+	AquaRing   bool
+	Nightmared bool
+	SaltCured  bool
+	Stages     moves.StatStages
 }
 
 // ParticipantView contains the visible roster and active slots for one participant.
@@ -40,10 +50,14 @@ type ParticipantView struct {
 
 // EventView contains public battle information without internal damage values.
 type EventView struct {
-	Kind   EventKind
-	Actor  PokemonTarget
-	Move   *moves.Move
-	Target *PokemonTarget
+	Kind           EventKind
+	Actor          PokemonTarget
+	Move           *moves.Move
+	Target         *PokemonTarget
+	Status         moves.Status
+	Volatile       moves.VolatileStatus
+	VolatileActive bool
+	Stages         moves.StatStages
 }
 
 // PlayerView is the sanitized battle view intended for one client.
@@ -110,7 +124,7 @@ func (battle *Battle) viewForLocked(playerID string) (view PlayerView, err error
 		view.WinnerID = battle.result.WinnerID
 		view.Draw = battle.result.Draw
 		for _, event := range battle.result.Events {
-			view.Events = append(view.Events, EventView{Kind: event.Kind, Actor: event.Actor, Move: event.Move, Target: cloneTarget(event.Target)})
+			view.Events = append(view.Events, EventView{Kind: event.Kind, Actor: event.Actor, Move: event.Move, Target: cloneTarget(event.Target), Status: event.Status, Volatile: event.Volatile, VolatileActive: event.VolatileActive, Stages: event.Stages})
 		}
 	}
 
@@ -133,10 +147,20 @@ func participantView(participant Player, viewerSideID string, hideOpponentHealth
 		}
 
 		view.Team[index] = PokemonView{
-			Species: pokemon.Species,
-			Level:   pokemon.Level,
-			Health:  reading,
-			Active:  containsIndex(participant.ActiveIndices, index),
+			Species:    pokemon.Species,
+			Level:      pokemon.Level,
+			Health:     reading,
+			Active:     containsIndex(participant.ActiveIndices, index),
+			Status:     pokemon.Status,
+			Confused:   pokemon.ConfusionTurns > 0,
+			Drowsy:     pokemon.YawnTurns > 0,
+			Seeded:     pokemon.LeechSeeded,
+			Trapped:    pokemon.PartialTrapTurns > 0,
+			Rooted:     pokemon.Ingrained,
+			AquaRing:   pokemon.AquaRing,
+			Nightmared: pokemon.Nightmared,
+			SaltCured:  pokemon.SaltCured,
+			Stages:     pokemon.Stages,
 		}
 
 		if ownSide {

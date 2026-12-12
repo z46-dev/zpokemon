@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/z46-dev/zpokemon/dex/moves"
 	"github.com/z46-dev/zpokemon/engine"
 )
 
@@ -27,7 +28,16 @@ func applySwitches(state *engine.StateSnapshot, actions []engine.PlayerAction, s
 			continue
 		}
 
-		if _, err = activePokemon(state, action.Actor); err != nil {
+		var outgoing *engine.Pokemon
+		if outgoing, err = activePokemon(state, action.Actor); err != nil {
+			return
+		}
+		if outgoing.HP > 0 && outgoing.PartialTrapTurns > 0 {
+			err = fmt.Errorf("acting Pokémon is trapped and cannot switch")
+			return
+		}
+		if outgoing.HP > 0 && outgoing.Ingrained {
+			err = fmt.Errorf("acting Pokémon is rooted and cannot switch")
 			return
 		}
 
@@ -63,6 +73,39 @@ func applySwitches(state *engine.StateSnapshot, actions []engine.PlayerAction, s
 		}
 
 		var incoming engine.PokemonTarget = engine.PokemonTarget{SideID: player.SideID, PlayerID: player.ID, TeamIndex: action.Action.SwitchTo}
+		outgoing = &player.Team[action.Actor.TeamIndex]
+		outgoing.Stages = moves.StatStages{}
+		outgoing.ToxicTurns = 0
+		outgoing.SubstituteHP = 0
+		outgoing.Protecting = false
+		outgoing.Protection = ""
+		outgoing.ProtectStreak = 0
+		outgoing.Enduring = false
+		outgoing.Flinched = false
+		outgoing.ConfusionTurns = 0
+		outgoing.YawnTurns = 0
+		outgoing.LeechSeeded = false
+		outgoing.LeechSeedSource = engine.PokemonTarget{}
+		outgoing.AquaRing = false
+		outgoing.Ingrained = false
+		outgoing.Nightmared = false
+		outgoing.SaltCured = false
+		outgoing.YawnSource = engine.PokemonTarget{}
+		outgoing.YawnMove = nil
+		outgoing.PartialTrapTurns = 0
+		outgoing.PartialTrapSource = engine.PokemonTarget{}
+		outgoing.MagnetRiseTurns = 0
+		outgoing.TelekinesisTurns = 0
+		outgoing.Charged = false
+		outgoing.Tarred = false
+		outgoing.Grounded = false
+		outgoing.TauntTurns = 0
+		outgoing.EncoreTurns = 0
+		outgoing.DisableTurns = 0
+		outgoing.EncoreMove = nil
+		outgoing.DisabledMove = nil
+		outgoing.LastMove = nil
+		outgoing.Tormented = false
 		player.ActiveIndices[activeSlot] = action.Action.SwitchTo
 		switchedOut[action.Actor] = incoming
 

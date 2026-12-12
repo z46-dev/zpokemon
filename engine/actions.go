@@ -108,7 +108,7 @@ func (battle *Battle) validateAction(actor PokemonTarget, action Action) (err er
 		}
 
 		var canUse bool
-		for _, move := range active.Moves {
+		for _, move := range availableMoves(*active) {
 			if move == action.Move {
 				canUse = true
 				break
@@ -116,7 +116,7 @@ func (battle *Battle) validateAction(actor PokemonTarget, action Action) (err er
 		}
 
 		if !canUse {
-			err = fmt.Errorf("move %q is not in the active Pokémon's moveset", action.Move.Name)
+			err = fmt.Errorf("move %q is not currently available", action.Move.Name)
 			return
 		}
 
@@ -125,6 +125,16 @@ func (battle *Battle) validateAction(actor PokemonTarget, action Action) (err er
 			return
 		}
 	case ActionSwitch:
+		if active.HP > 0 && active.PartialTrapTurns > 0 {
+			err = fmt.Errorf("acting Pokémon is trapped and cannot switch")
+			return
+		}
+
+		if active.HP > 0 && active.Ingrained {
+			err = fmt.Errorf("acting Pokémon is rooted and cannot switch")
+			return
+		}
+
 		if action.SwitchTo < 0 || action.SwitchTo >= len(player.Team) || containsIndex(player.ActiveIndices, action.SwitchTo) {
 			err = fmt.Errorf("switch target is not a different team slot")
 			return

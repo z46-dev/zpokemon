@@ -44,6 +44,67 @@ func TestNewBattleCreatesSimultaneousRequests(t *testing.T) {
 	assert.Empty(t, second.Switches)
 }
 
+// TestAvailableMovesAppliesVolatileLocks checks request choices for Taunt, Disable, Encore, and Torment.
+func TestAvailableMovesAppliesVolatileLocks(t *testing.T) {
+	var pokemon Pokemon = Pokemon{Moves: []*moves.Move{moves.ByID.Tackle, moves.ByID.Recover, moves.ByID.Bite}}
+	pokemon.TauntTurns = 1
+	assert.Equal(t, []*moves.Move{moves.ByID.Tackle, moves.ByID.Bite}, availableMoves(pokemon))
+
+	pokemon.TauntTurns = 0
+	pokemon.DisableTurns = 1
+	pokemon.DisabledMove = moves.ByID.Tackle
+	assert.Equal(t, []*moves.Move{moves.ByID.Recover, moves.ByID.Bite}, availableMoves(pokemon))
+
+	pokemon.DisableTurns = 0
+	pokemon.DisabledMove = nil
+	pokemon.EncoreTurns = 1
+	pokemon.EncoreMove = moves.ByID.Recover
+	assert.Equal(t, []*moves.Move{moves.ByID.Recover}, availableMoves(pokemon))
+
+	pokemon.EncoreTurns = 0
+	pokemon.EncoreMove = nil
+	pokemon.Tormented = true
+	pokemon.LastMove = moves.ByID.Tackle
+	assert.Equal(t, []*moves.Move{moves.ByID.Recover, moves.ByID.Bite}, availableMoves(pokemon))
+	pokemon.Moves = []*moves.Move{moves.ByID.Tackle}
+	assert.Equal(t, []*moves.Move{moves.ByID.Struggle}, availableMoves(pokemon))
+}
+
+// TestPartialTrapRemovesSwitchChoicesAndRejectsSwitching checks the binding condition's action restriction.
+func TestPartialTrapRemovesSwitchChoicesAndRejectsSwitching(t *testing.T) {
+	var (
+		clock  *fakeClock = &fakeClock{now: time.Date(2026, time.January, 1, 12, 0, 0, 0, time.UTC)}
+		battle *Battle
+		err    error
+	)
+
+	if battle, err = NewBattle(testConfig(clock, TurnResolverFunc(noOpResolver))); err != nil {
+		t.Fatalf("create battle: %v", err)
+	}
+
+	battle.state.Players[0].Team[0].PartialTrapTurns = 2
+	battle.startActionWindow(clock.Now())
+
+	var request ActionRequest
+	request, _ = requestFor(t, battle, "player-one")
+	assert.Empty(t, request.Switches)
+	_, err = battle.SubmitAction(ActionResponse{
+		RequestID: request.RequestID, PlayerID: "player-one", Action: Action{Kind: ActionSwitch, SwitchTo: 1},
+	})
+
+	assert.ErrorContains(t, err, "trapped")
+	battle.state.Players[0].Team[0].PartialTrapTurns = 0
+	battle.state.Players[0].Team[0].Ingrained = true
+	battle.startActionWindow(clock.Now())
+	request, _ = requestFor(t, battle, "player-one")
+	assert.Empty(t, request.Switches)
+	_, err = battle.SubmitAction(ActionResponse{
+		RequestID: request.RequestID, PlayerID: "player-one", Action: Action{Kind: ActionSwitch, SwitchTo: 1},
+	})
+
+	assert.ErrorContains(t, err, "rooted")
+}
+
 // TestNewBattleRejectsInvalidSetup checks required resolver, player count, and team validation.
 func TestNewBattleRejectsInvalidSetup(t *testing.T) {
 	var (

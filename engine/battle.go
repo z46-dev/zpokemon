@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/z46-dev/zpokemon/dex/moves"
 	"github.com/z46-dev/zpokemon/regulation"
 )
 
@@ -131,13 +130,15 @@ func (battle *Battle) startActionWindow(now time.Time) {
 					RequestID: battle.nextRequestID, Turn: battle.state.Turn, PlayerID: player.ID,
 					Actor:    PokemonTarget{SideID: player.SideID, PlayerID: player.ID, TeamIndex: activeIndex},
 					Deadline: battle.deadline, Active: active,
-					Moves: append([]*moves.Move(nil), active.Moves...),
+					Moves: availableMoves(active),
 				}
 			)
 
-			for teamIndex, pokemon := range player.Team {
-				if !containsIndex(player.ActiveIndices, teamIndex) && pokemon.HP > 0 {
-					request.Switches = append(request.Switches, teamIndex)
+			if player.Team[activeIndex].PartialTrapTurns == 0 && !player.Team[activeIndex].Ingrained {
+				for teamIndex, pokemon := range player.Team {
+					if !containsIndex(player.ActiveIndices, teamIndex) && pokemon.HP > 0 {
+						request.Switches = append(request.Switches, teamIndex)
+					}
 				}
 			}
 

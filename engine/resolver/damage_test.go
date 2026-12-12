@@ -35,13 +35,13 @@ func TestResolveDamageMatchesExpectedRolls(t *testing.T) {
 		},
 		{
 			name:            "special STAB super-effective damage uses Special Attack and Special Defense",
-			attackerSpecies: species.ByID.Charizard,
-			defenderSpecies: species.ByID.Bulbasaur,
-			move:            moves.ByID.Flamethrower,
+			attackerSpecies: species.ByID.Squirtle,
+			defenderSpecies: species.ByID.Charizard,
+			move:            moves.ByID.Watergun,
 			attackerStats:   engine.StatSpread{Attack: 1, SpecialAttack: 100},
 			defenderStats:   engine.StatSpread{Defense: 1, SpecialDefense: 100},
 			randomRoll:      0,
-			expectedDamage:  102,
+			expectedDamage:  48,
 		},
 		{
 			name:            "maximum random roll",

@@ -1,0 +1,238 @@
+package resolver
+
+import (
+	"fmt"
+
+	"github.com/z46-dev/zpokemon/dex/moves"
+	"github.com/z46-dev/zpokemon/dex/types"
+	"github.com/z46-dev/zpokemon/engine"
+)
+
+// applyVolatileStatus applies supported temporary effects to a combatant.
+func (resolver *Resolver) applyVolatileStatus(target *engine.Pokemon, targetRef engine.PokemonTarget, status moves.VolatileStatus, action engine.PlayerAction, events *[]engine.Event) (applied bool, err error) {
+	switch status {
+	case moves.VolatileConfusion:
+		if target.ConfusionTurns > 0 {
+			return
+		}
+
+		var durationRoll int
+		if durationRoll, err = resolver.randomIntn(4); err != nil {
+			return
+		}
+
+		target.ConfusionTurns = uint8(durationRoll + 2)
+		applied = true
+		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Volatile: status, VolatileActive: true})
+	case moves.VolatileFlinch:
+		if target.Flinched {
+			return
+		}
+
+		target.Flinched = true
+		applied = true
+		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Volatile: status, VolatileActive: true})
+	case moves.VolatileProtect, moves.VolatileMaxguard, moves.VolatileBanefulbunker, moves.VolatileBurningbulwark, moves.VolatileKingsshield, moves.VolatileObstruct, moves.VolatileSilktrap, moves.VolatileSpikyshield:
+		if protected, protectErr := resolver.tryProtect(target, status, action, events); protectErr != nil {
+			err = protectErr
+			return
+		} else if protected {
+			applied = true
+		}
+	case moves.VolatileSubstitute:
+		if createSubstitute(target, action, events) {
+			applied = true
+		}
+	case moves.VolatileEndure:
+		if target.Enduring {
+			return
+		}
+
+		target.Enduring = true
+		applied = true
+		*events = append(*events, engine.Event{Kind: engine.EventProtected, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Volatile: status, VolatileActive: true})
+	case moves.VolatileAquaring:
+		if target.AquaRing {
+			return
+		}
+
+		target.AquaRing = true
+		applied = true
+		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Volatile: status, VolatileActive: true})
+	case moves.VolatileIngrain:
+		if target.Ingrained {
+			return
+		}
+
+		target.Ingrained = true
+		applied = true
+		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Volatile: status, VolatileActive: true})
+	case moves.VolatileNightmare:
+		if target.Nightmared || target.Status != moves.StatusSleep {
+			return
+		}
+
+		target.Nightmared = true
+		applied = true
+		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Volatile: status, VolatileActive: true})
+	case moves.VolatileSaltcure:
+		if target.SaltCured {
+			return
+		}
+
+		target.SaltCured = true
+		applied = true
+		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Volatile: status, VolatileActive: true})
+	case moves.VolatileTaunt:
+		if target.TauntTurns > 0 {
+			return
+		}
+
+		target.TauntTurns = 3
+		applied = true
+		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Volatile: status, VolatileActive: true})
+	case moves.VolatileDisable:
+		if target.LastMove == nil || target.DisableTurns > 0 {
+			return
+		}
+
+		target.DisabledMove = target.LastMove
+		target.DisableTurns = 4
+		applied = true
+		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Volatile: status, VolatileActive: true})
+	case moves.VolatileEncore:
+		if target.LastMove == nil || target.EncoreTurns > 0 {
+			return
+		}
+
+		target.EncoreMove = target.LastMove
+		target.EncoreTurns = 3
+		applied = true
+		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Volatile: status, VolatileActive: true})
+	case moves.VolatileTorment:
+		if target.Tormented {
+			return
+		}
+
+		target.Tormented = true
+		applied = true
+		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Volatile: status, VolatileActive: true})
+	case moves.VolatileLeechseed:
+		if target.LeechSeeded || speciesHasType(target, types.Grass) {
+			return
+		}
+
+		target.LeechSeeded = true
+		target.LeechSeedSource = action.Actor
+		applied = true
+		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Volatile: status, VolatileActive: true})
+	case moves.VolatileYawn:
+		if target.YawnTurns > 0 || target.Status != "" {
+			return
+		}
+
+		target.YawnTurns = 2
+		target.YawnSource = action.Actor
+		target.YawnMove = action.Action.Move
+		applied = true
+		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Volatile: status, VolatileActive: true})
+	case moves.VolatilePartiallytrapped:
+		if target.PartialTrapTurns > 0 || speciesHasType(target, types.Ghost) {
+			return
+		}
+
+		var durationRoll int
+		if durationRoll, err = resolver.randomIntn(2); err != nil {
+			return
+		}
+
+		target.PartialTrapTurns = uint8(durationRoll + 5)
+		target.PartialTrapSource = action.Actor
+		applied = true
+		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Volatile: status, VolatileActive: true})
+	case moves.VolatileCharge:
+		target.Charged = true
+		applied = true
+		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Volatile: status, VolatileActive: true})
+	case moves.VolatileMagnetrise:
+		if target.MagnetRiseTurns > 0 {
+			return
+		}
+
+		target.MagnetRiseTurns = 5
+		applied = true
+		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Volatile: status, VolatileActive: true})
+	case moves.VolatileTelekinesis:
+		if target.TelekinesisTurns > 0 || target.Grounded || speciesHasType(target, types.Ground) {
+			return
+		}
+
+		target.TelekinesisTurns = 3
+		applied = true
+		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Volatile: status, VolatileActive: true})
+	case moves.VolatileSmackdown:
+		target.Grounded = true
+		target.MagnetRiseTurns = 0
+		target.TelekinesisTurns = 0
+		applied = true
+		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Volatile: status, VolatileActive: true})
+	case moves.VolatileTarshot:
+		if target.Tarred {
+			return
+		}
+
+		target.Tarred = true
+		applied = true
+		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Volatile: status, VolatileActive: true})
+	default:
+		err = fmt.Errorf("unsupported volatile status %q", status)
+	}
+
+	return
+}
+
+// supportedVolatile reports volatile effects that currently have battle behavior.
+func supportedVolatile(status moves.VolatileStatus) (supported bool) {
+	switch status {
+	case moves.VolatileAquaring, moves.VolatileBanefulbunker, moves.VolatileBurningbulwark, moves.VolatileCharge, moves.VolatileConfusion, moves.VolatileDisable, moves.VolatileEncore, moves.VolatileEndure, moves.VolatileFlinch, moves.VolatileIngrain, moves.VolatileKingsshield, moves.VolatileLeechseed, moves.VolatileMagnetrise, moves.VolatileMaxguard, moves.VolatileNightmare, moves.VolatileObstruct, moves.VolatilePartiallytrapped, moves.VolatileProtect, moves.VolatileSaltcure, moves.VolatileSilktrap, moves.VolatileSmackdown, moves.VolatileSpikyshield, moves.VolatileSubstitute, moves.VolatileTarshot, moves.VolatileTaunt, moves.VolatileTelekinesis, moves.VolatileTorment, moves.VolatileYawn:
+		supported = true
+	}
+
+	return
+}
+
+// moveAllowedByVolatiles checks temporary effects that restrict move choices.
+func moveAllowedByVolatiles(pokemon *engine.Pokemon, move *moves.Move) (allowed bool) {
+	allowed = true
+	if move == moves.ByID.Struggle {
+		return
+	}
+
+	if pokemon.TauntTurns > 0 && move.Category == moves.CategoryStatus {
+		allowed = false
+	} else if pokemon.DisableTurns > 0 && pokemon.DisabledMove == move {
+		allowed = false
+	} else if pokemon.EncoreTurns > 0 && pokemon.EncoreMove != nil && pokemon.EncoreMove != move {
+		allowed = false
+	} else if pokemon.Tormented && pokemon.LastMove == move {
+		allowed = false
+	}
+
+	return
+}
+
+// speciesHasType reports whether a combatant has the requested type.
+func speciesHasType(pokemon *engine.Pokemon, element types.Type) (hasType bool) {
+	if pokemon.Species == nil {
+		return
+	}
+
+	for _, pokemonType := range pokemon.Species.Types {
+		if pokemonType == element {
+			hasType = true
+			return
+		}
+	}
+
+	return
+}

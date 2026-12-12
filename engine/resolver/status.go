@@ -1,0 +1,171 @@
+package resolver
+
+import (
+	"fmt"
+
+	"github.com/z46-dev/zpokemon/dex/moves"
+	"github.com/z46-dev/zpokemon/dex/types"
+	"github.com/z46-dev/zpokemon/engine"
+)
+
+// applyMajorStatus applies an effect when the target has no status and the type permits it.
+func (resolver *Resolver) applyMajorStatus(target *engine.Pokemon, targetRef engine.PokemonTarget, status moves.Status, moveType types.Type, action engine.PlayerAction, events *[]engine.Event) (applied bool, err error) {
+	if status == "" || target.Status != "" || statusImmune(target, status, moveType) {
+		return
+	}
+
+	if status == moves.StatusSleep {
+		var sleepRoll int
+		if sleepRoll, err = resolver.randomIntn(3); err != nil {
+			return
+		}
+
+		target.SleepTurns = uint8(sleepRoll + 1)
+	}
+
+	target.Status = status
+	if status == moves.StatusToxic {
+		target.ToxicTurns = 0
+	}
+
+	applied = true
+	*events = append(*events, engine.Event{Kind: engine.EventStatusChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Status: status})
+	return
+}
+
+// statusImmune reports type immunities for the supported major status conditions.
+func statusImmune(pokemon *engine.Pokemon, status moves.Status, moveType types.Type) (immune bool) {
+	for _, pokemonType := range pokemon.Species.Types {
+		switch status {
+		case moves.StatusBurn:
+			immune = immune || pokemonType == types.Fire
+		case moves.StatusFreeze:
+			immune = immune || pokemonType == types.Ice
+		case moves.StatusParalysis:
+			immune = immune || pokemonType == types.Electric || (moveType == types.Electric && pokemonType == types.Ground)
+		case moves.StatusPoison, moves.StatusToxic:
+			immune = immune || pokemonType == types.Poison || pokemonType == types.Steel
+		}
+	}
+	return
+}
+
+// applyStatStages clamps all seven battle stage values to the supported range.
+func applyStatStages(pokemon *engine.Pokemon, change moves.StatStages) (applied moves.StatStages) {
+	var previous moves.StatStages = pokemon.Stages
+	pokemon.Stages.Attack = clampStage(previous.Attack + change.Attack)
+	pokemon.Stages.Defense = clampStage(previous.Defense + change.Defense)
+	pokemon.Stages.SpecialAttack = clampStage(previous.SpecialAttack + change.SpecialAttack)
+	pokemon.Stages.SpecialDefense = clampStage(previous.SpecialDefense + change.SpecialDefense)
+	pokemon.Stages.Speed = clampStage(previous.Speed + change.Speed)
+	pokemon.Stages.Accuracy = clampStage(previous.Accuracy + change.Accuracy)
+	pokemon.Stages.Evasion = clampStage(previous.Evasion + change.Evasion)
+	applied = moves.StatStages{
+		Attack: pokemon.Stages.Attack - previous.Attack, Defense: pokemon.Stages.Defense - previous.Defense,
+		SpecialAttack: pokemon.Stages.SpecialAttack - previous.SpecialAttack, SpecialDefense: pokemon.Stages.SpecialDefense - previous.SpecialDefense,
+		Speed: pokemon.Stages.Speed - previous.Speed, Accuracy: pokemon.Stages.Accuracy - previous.Accuracy,
+		Evasion: pokemon.Stages.Evasion - previous.Evasion,
+	}
+
+	return
+}
+
+// clampStage keeps a stat stage within the battle limit.
+func clampStage(stage int) (clamped int) {
+	clamped = max(-6, min(6, stage))
+	return
+}
+
+// modifiedStat applies one of the seven conventional battle stages to a stat.
+func modifiedStat(value, stage int) (modified int) {
+	if stage >= 0 {
+		modified = value * (2 + stage) / 2
+	} else {
+		modified = value * 2 / (2 - stage)
+	}
+
+	return
+}
+
+// effectiveSpeed applies stat stages and the paralysis speed reduction.
+func effectiveSpeed(pokemon engine.Pokemon) (speed int) {
+	speed = modifiedStat(pokemon.Stats.Speed, pokemon.Stages.Speed)
+	if pokemon.Status == moves.StatusParalysis {
+		speed /= 2
+	}
+
+	return
+}
+
+// modifiedAccuracy applies the attacker's accuracy and target's evasion stages.
+func modifiedAccuracy(accuracy int, attacker, defender engine.Pokemon) (modified int) {
+	var stage int = attacker.Stages.Accuracy - defender.Stages.Evasion
+	stage = clampStage(stage)
+	if stage >= 0 {
+		modified = accuracy * (3 + stage) / 3
+	} else {
+		modified = accuracy * 3 / (3 - stage)
+	}
+
+	modified = max(1, min(100, modified))
+	return
+}
+
+// validateStatusMove ensures a status move only requests supported primary effects.
+func validateStatusMove(move *moves.Move) (err error) {
+	if move.Effects.Status != "" && !supportedStatus(move.Effects.Status) {
+		err = fmt.Errorf("move %q has unsupported status %q", move.Name, move.Effects.Status)
+		return
+	}
+
+	if move.Effects.SelfStatus != "" && !supportedStatus(move.Effects.SelfStatus) {
+		err = fmt.Errorf("move %q has unsupported self status %q", move.Name, move.Effects.SelfStatus)
+		return
+	}
+
+	if move.Effects.VolatileStatus != "" && !supportedVolatile(move.Effects.VolatileStatus) {
+		err = fmt.Errorf("move %q has unsupported volatile effect %q", move.Name, move.Effects.VolatileStatus)
+		return
+	}
+
+	if move.Effects.SelfVolatile != "" && !supportedVolatile(move.Effects.SelfVolatile) {
+		err = fmt.Errorf("move %q has unsupported self volatile effect %q", move.Name, move.Effects.SelfVolatile)
+		return
+	}
+
+	for _, secondary := range move.Effects.Secondaries {
+		if secondary.Status != "" && !supportedStatus(secondary.Status) {
+			err = fmt.Errorf("move %q has unsupported secondary status %q", move.Name, secondary.Status)
+			return
+
+		}
+		if secondary.VolatileStatus != "" && !supportedVolatile(secondary.VolatileStatus) {
+			err = fmt.Errorf("move %q has unsupported secondary volatile effect %q", move.Name, secondary.VolatileStatus)
+			return
+		}
+
+		if secondary.SelfStatus != "" && !supportedStatus(secondary.SelfStatus) {
+			err = fmt.Errorf("move %q has unsupported self secondary status %q", move.Name, secondary.SelfStatus)
+			return
+		}
+
+		if secondary.SelfVolatile != "" && !supportedVolatile(secondary.SelfVolatile) {
+			err = fmt.Errorf("move %q has unsupported self secondary volatile effect %q", move.Name, secondary.SelfVolatile)
+			return
+		}
+	}
+
+	return
+}
+
+// supportedStatus reports whether a major status has resolver behavior.
+func supportedStatus(status moves.Status) (supported bool) {
+	switch status {
+	case moves.StatusBurn, moves.StatusFreeze, moves.StatusParalysis, moves.StatusPoison, moves.StatusToxic, moves.StatusSleep:
+		supported = true
+	}
+
+	return
+}
+
+// targetRef finds the state address for a combatant that received an effect.

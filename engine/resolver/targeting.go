@@ -3,49 +3,75 @@ package resolver
 import (
 	"fmt"
 
+	"github.com/z46-dev/zpokemon/dex/moves"
 	"github.com/z46-dev/zpokemon/engine"
 )
 
-// selectTarget resolves explicit targets and requires an explicit choice when multiple foes are active.
-func (resolver *Resolver) selectTarget(state engine.StateSnapshot, action engine.PlayerAction) (target engine.PokemonTarget, err error) {
-	if action.Action.Target != nil {
-		target = *action.Action.Target
-		if target.SideID == action.Actor.SideID {
-			err = fmt.Errorf("damaging moves must target an opposing side")
-			return
+// selectTargets resolves self, explicit, single-foe, and all-adjacent-foe target modes.
+func (resolver *Resolver) selectTargets(state engine.StateSnapshot, action engine.PlayerAction, move *moves.Move) (targets []engine.PokemonTarget, err error) {
+	if move.Target == moves.TargetSelf {
+		targets = append(targets, action.Actor)
+		return
+	}
+
+	if move.Target == moves.TargetAllAdjacentFoes {
+		for _, player := range state.Players {
+			if player.SideID == action.Actor.SideID || sideIsForfeited(state.Sides, player.SideID) {
+				continue
+			}
+
+			for _, teamIndex := range player.ActiveIndices {
+				if player.Team[teamIndex].HP > 0 {
+					targets = append(targets, engine.PokemonTarget{SideID: player.SideID, PlayerID: player.ID, TeamIndex: teamIndex})
+				}
+			}
 		}
 
-		var defender *engine.Pokemon
-		if defender, err = activePokemon(&state, target); err != nil {
-			return
-		}
-
-		if defender.HP <= 0 {
-			err = fmt.Errorf("target Pokémon has fainted")
-			return
+		if len(targets) == 0 {
+			err = fmt.Errorf("move has no active opposing targets")
 		}
 
 		return
 	}
 
-	var targetCount int
+	if action.Action.Target != nil {
+		var target engine.PokemonTarget = *action.Action.Target
+		if target.SideID == action.Actor.SideID {
+			err = fmt.Errorf("moves cannot target an ally with this target mode")
+			return
+		}
+
+		if _, err = activePokemon(&state, target); err != nil {
+			return
+		}
+
+		targets = append(targets, target)
+		return
+	}
+
 	for _, player := range state.Players {
 		if player.SideID == action.Actor.SideID || sideIsForfeited(state.Sides, player.SideID) {
 			continue
 		}
 
 		for _, teamIndex := range player.ActiveIndices {
-			if player.Team[teamIndex].HP <= 0 {
-				continue
+			if player.Team[teamIndex].HP > 0 {
+				targets = append(targets, engine.PokemonTarget{SideID: player.SideID, PlayerID: player.ID, TeamIndex: teamIndex})
 			}
-
-			target = engine.PokemonTarget{SideID: player.SideID, PlayerID: player.ID, TeamIndex: teamIndex}
-			targetCount++
 		}
 	}
 
-	if targetCount != 1 {
-		err = fmt.Errorf("move needs an explicit target when %d opposing Pokémon are active", targetCount)
+	if move.Target != moves.TargetNormal {
+		err = fmt.Errorf("resolver does not support target mode %q", move.Target)
+		return
+	}
+
+	if len(targets) == 0 {
+		return
+	}
+
+	if len(targets) != 1 {
+		err = fmt.Errorf("move needs an explicit target when %d opposing Pokémon are active", len(targets))
 	}
 
 	return

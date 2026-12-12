@@ -9,6 +9,65 @@ import (
 	"github.com/z46-dev/zpokemon/dex/types"
 )
 
+// Status identifies a major battle condition from the Showdown move data.
+type Status string
+
+// VolatileStatus identifies a temporary move effect attached to a combatant.
+type VolatileStatus string
+
+// StatStages stores integer stage changes for battle stats and accuracy.
+type StatStages struct {
+	Attack, Defense, SpecialAttack, SpecialDefense int
+	Speed, Accuracy, Evasion                       int
+}
+
+// EffectRatio describes a fractional move effect such as healing or recoil.
+type EffectRatio struct {
+	Numerator   int
+	Denominator int
+}
+
+// MultiHitRange stores the minimum and maximum number of hits for a move.
+type MultiHitRange struct {
+	Minimum int
+	Maximum int
+}
+
+// SecondaryEffect stores a chance-based status or stage effect from a move.
+type SecondaryEffect struct {
+	Chance         int
+	Status         Status
+	VolatileStatus VolatileStatus
+	Boosts         StatStages
+	SelfStatus     Status
+	SelfVolatile   VolatileStatus
+	SelfBoosts     StatStages
+}
+
+// MoveEffects stores supported mechanics extracted from the source move record.
+type MoveEffects struct {
+	Boosts         StatStages
+	SelfBoosts     StatStages
+	Status         Status
+	SelfStatus     Status
+	VolatileStatus VolatileStatus
+	SelfVolatile   VolatileStatus
+	Heal           EffectRatio
+	Drain          EffectRatio
+	Recoil         EffectRatio
+	MultiHit       MultiHitRange
+	Secondaries    []SecondaryEffect
+}
+
+const (
+	StatusBurn      Status = "brn"
+	StatusFreeze    Status = "frz"
+	StatusParalysis Status = "par"
+	StatusPoison    Status = "psn"
+	StatusToxic     Status = "tox"
+	StatusSleep     Status = "slp"
+)
+
 type (
 	// Category classifies a move as physical, special, or status.
 	Category string
@@ -30,6 +89,7 @@ type (
 		Priority      int             `json:"priority"`
 		Target        Target          `json:"target"`
 		Flags         Flags           `json:"flags"`
+		Effects       MoveEffects     `json:"effects,omitempty"`
 		IsNonstandard string          `json:"isNonstandard,omitempty"`
 		ShowdownData  json.RawMessage `json:"showdownData,omitempty"`
 	}

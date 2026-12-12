@@ -21,6 +21,24 @@ func formatTeam(participant engine.ParticipantView) (text string) {
 		var stateLabel string = ""
 		if pokemon.Health.Value <= 0 {
 			stateLabel = " FAINTED"
+		} else if pokemon.Status != "" {
+			stateLabel = fmt.Sprintf(" %s", strings.ToUpper(string(pokemon.Status)))
+		} else if pokemon.Confused {
+			stateLabel = " CONFUSED"
+		} else if pokemon.Drowsy {
+			stateLabel = " DROWSY"
+		} else if pokemon.Seeded {
+			stateLabel = " LEECH SEEDED"
+		} else if pokemon.Trapped {
+			stateLabel = " TRAPPED"
+		} else if pokemon.Rooted {
+			stateLabel = " ROOTED"
+		} else if pokemon.AquaRing {
+			stateLabel = " AQUA RING"
+		} else if pokemon.Nightmared {
+			stateLabel = " NIGHTMARE"
+		} else if pokemon.SaltCured {
+			stateLabel = " SALT CURED"
 		}
 
 		if pokemon.Health.Unit == engine.HealthPercentage {
@@ -140,6 +158,44 @@ func formatEvent(view engine.PlayerView, event engine.EventView) (line string) {
 		line = fmt.Sprintf("%s fainted", targetName)
 	case engine.EventMoveFailed:
 		line = fmt.Sprintf("%s could not act", actorName)
+	case engine.EventStatusChanged:
+		if event.Status == "" {
+			line = fmt.Sprintf("%s recovered from its status", actorName)
+		} else {
+			line = fmt.Sprintf("%s was afflicted with %s", targetName, strings.ToUpper(string(event.Status)))
+		}
+	case engine.EventStatStagesChanged:
+		line = fmt.Sprintf("%s's stats changed", targetName)
+	case engine.EventMoveBlocked:
+		line = fmt.Sprintf("%s's move was blocked", actorName)
+	case engine.EventHealed:
+		line = fmt.Sprintf("%s restored HP", actorName)
+	case engine.EventProtected:
+		if event.Volatile == moves.VolatileEndure {
+			line = fmt.Sprintf("%s braced itself to endure a hit", actorName)
+		} else {
+			line = fmt.Sprintf("%s protected itself with %s", actorName, string(event.Volatile))
+		}
+	case engine.EventSubstituteCreated:
+		line = fmt.Sprintf("%s created a substitute", actorName)
+	case engine.EventSubstituteBroken:
+		line = fmt.Sprintf("%s's substitute broke", targetName)
+	case engine.EventResidualDamage:
+		var cause string = strings.ToUpper(string(event.Status))
+		if event.Volatile != "" {
+			cause = string(event.Volatile)
+		}
+		line = fmt.Sprintf("%s was hurt by %s", targetName, cause)
+	case engine.EventVolatileChanged:
+		if event.VolatileActive {
+			line = fmt.Sprintf("%s became %s", targetName, string(event.Volatile))
+		} else {
+			line = fmt.Sprintf("%s is no longer %s", actorName, string(event.Volatile))
+		}
+	case engine.EventConfusionDamage:
+		line = fmt.Sprintf("%s hurt itself in confusion", actorName)
+	case engine.EventProtectionDamage:
+		line = fmt.Sprintf("%s was hurt by %s", actorName, string(event.Volatile))
 	default:
 		line = string(event.Kind)
 	}
