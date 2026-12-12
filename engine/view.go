@@ -39,6 +39,7 @@ type PokemonView struct {
 	Nightmared bool
 	SaltCured  bool
 	Stages     moves.StatStages
+	Volatiles  []moves.VolatileStatus
 }
 
 // ParticipantView contains the visible roster and active slots for one participant.
@@ -162,6 +163,7 @@ func participantView(participant Player, viewerSideID string, hideOpponentHealth
 			SaltCured:  pokemon.SaltCured,
 			Stages:     pokemon.Stages,
 		}
+		view.Team[index].Volatiles = pokemonVolatiles(pokemon)
 
 		if ownSide {
 			view.Team[index].Moves = append([]*moves.Move(nil), pokemon.Moves...)

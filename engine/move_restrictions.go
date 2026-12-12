@@ -21,19 +21,19 @@ func availableMoves(pokemon Pokemon) (available []*moves.Move) {
 			continue
 		}
 
-		if pokemon.TauntTurns > 0 && move.Category == moves.CategoryStatus {
+		if pokemon.Volatile.TauntTurns > 0 && move.Category == moves.CategoryStatus {
 			continue
 		}
 
-		if pokemon.DisableTurns > 0 && pokemon.DisabledMove == move {
+		if pokemon.Volatile.DisableTurns > 0 && pokemon.Volatile.DisabledMove == move {
 			continue
 		}
 
-		if pokemon.EncoreTurns > 0 && pokemon.EncoreMove != nil && pokemon.EncoreMove != move {
+		if pokemon.Volatile.EncoreTurns > 0 && pokemon.Volatile.EncoreMove != nil && pokemon.Volatile.EncoreMove != move {
 			continue
 		}
 
-		if pokemon.Tormented && pokemon.LastMove == move {
+		if pokemon.Volatile.Tormented && pokemon.LastMove == move {
 			continue
 		}
 

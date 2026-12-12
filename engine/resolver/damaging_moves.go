@@ -6,7 +6,7 @@ import (
 )
 
 // applyDamagingMove resolves every hit and its drain, recoil, and secondary effects.
-func (resolver *Resolver) applyDamagingMove(actor, defender *engine.Pokemon, action engine.PlayerAction, target engine.PokemonTarget, events *[]engine.Event) (err error) {
+func (resolver *Resolver) applyDamagingMove(state *engine.StateSnapshot, actor, defender *engine.Pokemon, action engine.PlayerAction, target engine.PokemonTarget, events *[]engine.Event) (err error) {
 	var (
 		move     *moves.Move = action.Action.Move
 		hitCount int
@@ -101,10 +101,9 @@ func (resolver *Resolver) applyDamagingMove(actor, defender *engine.Pokemon, act
 		}
 	}
 
-	if err = resolver.applyDamagingEffects(actor, defender, action, target, events); err != nil {
+	if err = resolver.applyDamagingEffects(state, actor, defender, action, target, events); err != nil {
 		return
 	}
-
 	return
 }
 

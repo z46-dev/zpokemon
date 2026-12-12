@@ -105,8 +105,11 @@ func (resolver *Resolver) damage(attacker, defender engine.Pokemon, move *moves.
 		effectiveness = 0
 	} else {
 		var defendingTypes []types.Type = defender.Species.Types
-		if defender.Volatile.Roosting {
+		if defender.Volatile.Roosting && defender.Volatile.RoostedFlying {
 			defendingTypes = withoutType(defendingTypes, types.Flying)
+			if len(defendingTypes) == 0 {
+				defendingTypes = append(defendingTypes, types.Normal)
+			}
 		}
 
 		if defender.Volatile.Foresight && (move.Type == types.Normal || move.Type == types.Fighting) {
@@ -139,6 +142,10 @@ func (resolver *Resolver) damage(attacker, defender engine.Pokemon, move *moves.
 
 	if effectiveness == 0 {
 		return
+	}
+
+	if move.Flags.Has(moves.FlagMinimize) && defender.Volatile.Minimized {
+		effectiveness *= 2
 	}
 
 	if defender.Volatile.GlaiveRush {
@@ -204,9 +211,6 @@ func withoutType(elements []types.Type, removed types.Type) (remaining []types.T
 func moveAttackStage(attacker engine.Pokemon, move *moves.Move) (stage int) {
 	if move.Category == moves.CategoryPhysical {
 		stage = attacker.Stages.Attack
-		if attacker.Volatile.PowerTrick || attacker.Volatile.PowerShift {
-			stage = attacker.Stages.Defense
-		}
 	} else {
 		stage = attacker.Stages.SpecialAttack
 	}

@@ -47,23 +47,23 @@ func TestNewBattleCreatesSimultaneousRequests(t *testing.T) {
 // TestAvailableMovesAppliesVolatileLocks checks request choices for Taunt, Disable, Encore, and Torment.
 func TestAvailableMovesAppliesVolatileLocks(t *testing.T) {
 	var pokemon Pokemon = Pokemon{Moves: []*moves.Move{moves.ByID.Tackle, moves.ByID.Recover, moves.ByID.Bite}}
-	pokemon.TauntTurns = 1
+	pokemon.Volatile.TauntTurns = 1
 	assert.Equal(t, []*moves.Move{moves.ByID.Tackle, moves.ByID.Bite}, availableMoves(pokemon))
 
-	pokemon.TauntTurns = 0
-	pokemon.DisableTurns = 1
-	pokemon.DisabledMove = moves.ByID.Tackle
+	pokemon.Volatile.TauntTurns = 0
+	pokemon.Volatile.DisableTurns = 1
+	pokemon.Volatile.DisabledMove = moves.ByID.Tackle
 	assert.Equal(t, []*moves.Move{moves.ByID.Recover, moves.ByID.Bite}, availableMoves(pokemon))
 
-	pokemon.DisableTurns = 0
-	pokemon.DisabledMove = nil
-	pokemon.EncoreTurns = 1
-	pokemon.EncoreMove = moves.ByID.Recover
+	pokemon.Volatile.DisableTurns = 0
+	pokemon.Volatile.DisabledMove = nil
+	pokemon.Volatile.EncoreTurns = 1
+	pokemon.Volatile.EncoreMove = moves.ByID.Recover
 	assert.Equal(t, []*moves.Move{moves.ByID.Recover}, availableMoves(pokemon))
 
-	pokemon.EncoreTurns = 0
-	pokemon.EncoreMove = nil
-	pokemon.Tormented = true
+	pokemon.Volatile.EncoreTurns = 0
+	pokemon.Volatile.EncoreMove = nil
+	pokemon.Volatile.Tormented = true
 	pokemon.LastMove = moves.ByID.Tackle
 	assert.Equal(t, []*moves.Move{moves.ByID.Recover, moves.ByID.Bite}, availableMoves(pokemon))
 	pokemon.Moves = []*moves.Move{moves.ByID.Tackle}

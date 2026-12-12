@@ -6,7 +6,7 @@ import (
 )
 
 // applyDamagingEffects applies self boosts and chance-based move effects after a hit.
-func (resolver *Resolver) applyDamagingEffects(actor, defender *engine.Pokemon, action engine.PlayerAction, target engine.PokemonTarget, events *[]engine.Event) (err error) {
+func (resolver *Resolver) applyDamagingEffects(state *engine.StateSnapshot, actor, defender *engine.Pokemon, action engine.PlayerAction, target engine.PokemonTarget, events *[]engine.Event) (err error) {
 	var move *moves.Move = action.Action.Move
 	if defender.HP > 0 && (defender.SubstituteHP == 0 || move.Flags.Has(moves.FlagBypassSub)) {
 		var applied moves.StatStages
@@ -14,25 +14,25 @@ func (resolver *Resolver) applyDamagingEffects(actor, defender *engine.Pokemon, 
 			*events = append(*events, engine.Event{Kind: engine.EventStatStagesChanged, Actor: action.Actor, Move: move, Target: &target, Stages: applied})
 		}
 
-		if _, err = resolver.applyMajorStatus(defender, target, move.Effects.Status, move.Type, action, events); err != nil {
+		if _, err = resolver.applyMajorStatus(state, defender, target, move.Effects.Status, move.Type, action, events); err != nil {
 			return
 		}
 
 		if move.Effects.VolatileStatus != "" {
-			if _, err = resolver.applyVolatileStatus(defender, target, move.Effects.VolatileStatus, action, events); err != nil {
+			if _, err = resolver.applyVolatileStatus(state, defender, target, move.Effects.VolatileStatus, action, events); err != nil {
 				return
 			}
 		}
 	}
 
 	if move.Effects.SelfStatus != "" {
-		if _, err = resolver.applyMajorStatus(actor, action.Actor, move.Effects.SelfStatus, move.Type, action, events); err != nil {
+		if _, err = resolver.applyMajorStatus(state, actor, action.Actor, move.Effects.SelfStatus, move.Type, action, events); err != nil {
 			return
 		}
 	}
 
 	if move.Effects.SelfVolatile != "" {
-		if _, err = resolver.applyVolatileStatus(actor, action.Actor, move.Effects.SelfVolatile, action, events); err != nil {
+		if _, err = resolver.applyVolatileStatus(state, actor, action.Actor, move.Effects.SelfVolatile, action, events); err != nil {
 			return
 		}
 	}
@@ -61,13 +61,13 @@ func (resolver *Resolver) applyDamagingEffects(actor, defender *engine.Pokemon, 
 		}
 
 		if secondary.SelfStatus != "" {
-			if _, err = resolver.applyMajorStatus(actor, action.Actor, secondary.SelfStatus, move.Type, action, events); err != nil {
+			if _, err = resolver.applyMajorStatus(state, actor, action.Actor, secondary.SelfStatus, move.Type, action, events); err != nil {
 				return
 			}
 		}
 
 		if secondary.SelfVolatile != "" {
-			if _, err = resolver.applyVolatileStatus(actor, action.Actor, secondary.SelfVolatile, action, events); err != nil {
+			if _, err = resolver.applyVolatileStatus(state, actor, action.Actor, secondary.SelfVolatile, action, events); err != nil {
 				return
 			}
 		}
@@ -80,12 +80,12 @@ func (resolver *Resolver) applyDamagingEffects(actor, defender *engine.Pokemon, 
 			*events = append(*events, engine.Event{Kind: engine.EventStatStagesChanged, Actor: action.Actor, Move: move, Target: &target, Stages: applied})
 		}
 
-		if _, err = resolver.applyMajorStatus(defender, target, secondary.Status, move.Type, action, events); err != nil {
+		if _, err = resolver.applyMajorStatus(state, defender, target, secondary.Status, move.Type, action, events); err != nil {
 			return
 		}
 
 		if secondary.VolatileStatus != "" {
-			if _, err = resolver.applyVolatileStatus(defender, target, secondary.VolatileStatus, action, events); err != nil {
+			if _, err = resolver.applyVolatileStatus(state, defender, target, secondary.VolatileStatus, action, events); err != nil {
 				return
 			}
 		}

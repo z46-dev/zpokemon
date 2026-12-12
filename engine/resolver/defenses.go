@@ -79,7 +79,7 @@ func (resolver *Resolver) tryProtect(pokemon *engine.Pokemon, protection moves.V
 }
 
 // applyProtectionContact resolves contact penalties for protective shield moves.
-func (resolver *Resolver) applyProtectionContact(attacker, defender *engine.Pokemon, action engine.PlayerAction, events *[]engine.Event) (err error) {
+func (resolver *Resolver) applyProtectionContact(state *engine.StateSnapshot, attacker, defender *engine.Pokemon, action engine.PlayerAction, events *[]engine.Event) (err error) {
 	if !action.Action.Move.Flags.Has(moves.FlagContact) {
 		return
 	}
@@ -99,11 +99,11 @@ func (resolver *Resolver) applyProtectionContact(attacker, defender *engine.Poke
 			*events = append(*events, engine.Event{Kind: engine.EventStatStagesChanged, Actor: action.Actor, Move: action.Action.Move, Target: &target, Stages: applied})
 		}
 	case moves.VolatileBanefulbunker:
-		if _, err = resolver.applyMajorStatus(attacker, target, moves.StatusPoison, types.Poison, action, events); err != nil {
+		if _, err = resolver.applyMajorStatus(state, attacker, target, moves.StatusPoison, types.Poison, action, events); err != nil {
 			return
 		}
 	case moves.VolatileBurningbulwark:
-		if _, err = resolver.applyMajorStatus(attacker, target, moves.StatusBurn, types.Fire, action, events); err != nil {
+		if _, err = resolver.applyMajorStatus(state, attacker, target, moves.StatusBurn, types.Fire, action, events); err != nil {
 			return
 		}
 	case moves.VolatileSpikyshield:

@@ -30,7 +30,7 @@ func (resolver *Resolver) applyStatusMove(state *engine.StateSnapshot, action en
 			}
 
 			actor.HP -= actor.MaxHP / 2
-			if _, err = resolver.applyVolatileStatus(defender, target, moves.VolatileCurse, action, events); err != nil {
+			if _, err = resolver.applyVolatileStatus(state, defender, target, moves.VolatileCurse, action, events); err != nil {
 				return
 			}
 		} else {
@@ -79,7 +79,7 @@ func (resolver *Resolver) applyStatusMove(state *engine.StateSnapshot, action en
 		*events = append(*events, engine.Event{Kind: engine.EventStatStagesChanged, Actor: action.Actor, Move: move, Target: &target, Stages: appliedStats})
 	}
 
-	if applied, statusErr = resolver.applyMajorStatus(defender, target, move.Effects.Status, move.Type, action, events); statusErr != nil {
+	if applied, statusErr = resolver.applyMajorStatus(state, defender, target, move.Effects.Status, move.Type, action, events); statusErr != nil {
 		err = statusErr
 		return
 	} else if applied {
@@ -87,7 +87,7 @@ func (resolver *Resolver) applyStatusMove(state *engine.StateSnapshot, action en
 	}
 
 	if move.Effects.VolatileStatus != "" {
-		if applied, volatileErr := resolver.applyVolatileStatus(defender, target, move.Effects.VolatileStatus, action, events); volatileErr != nil {
+		if applied, volatileErr := resolver.applyVolatileStatus(state, defender, target, move.Effects.VolatileStatus, action, events); volatileErr != nil {
 			err = volatileErr
 			return
 		} else if applied {
@@ -96,7 +96,7 @@ func (resolver *Resolver) applyStatusMove(state *engine.StateSnapshot, action en
 	}
 
 	if move.Effects.SelfStatus != "" {
-		if applied, statusErr := resolver.applyMajorStatus(actor, action.Actor, move.Effects.SelfStatus, move.Type, action, events); statusErr != nil {
+		if applied, statusErr := resolver.applyMajorStatus(state, actor, action.Actor, move.Effects.SelfStatus, move.Type, action, events); statusErr != nil {
 			err = statusErr
 			return
 		} else if applied {
@@ -105,7 +105,7 @@ func (resolver *Resolver) applyStatusMove(state *engine.StateSnapshot, action en
 	}
 
 	if move.Effects.SelfVolatile != "" {
-		if applied, volatileErr := resolver.applyVolatileStatus(actor, action.Actor, move.Effects.SelfVolatile, action, events); volatileErr != nil {
+		if applied, volatileErr := resolver.applyVolatileStatus(state, actor, action.Actor, move.Effects.SelfVolatile, action, events); volatileErr != nil {
 			err = volatileErr
 			return
 		} else if applied {

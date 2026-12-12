@@ -47,9 +47,6 @@ type Pokemon struct {
 	SleepTurns        uint8
 	ToxicTurns        uint8
 	ConfusionTurns    uint8
-	TauntTurns        uint8
-	EncoreTurns       uint8
-	DisableTurns      uint8
 	YawnTurns         uint8
 	LeechSeeded       bool
 	LeechSeedSource   PokemonTarget
@@ -66,10 +63,7 @@ type Pokemon struct {
 	Charged           bool
 	Tarred            bool
 	Grounded          bool
-	EncoreMove        *moves.Move
-	DisabledMove      *moves.Move
 	LastMove          *moves.Move
-	Tormented         bool
 	Stages            moves.StatStages
 	SubstituteHP      int
 	Protecting        bool

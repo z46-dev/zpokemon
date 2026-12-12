@@ -9,12 +9,16 @@ import (
 )
 
 // applyMajorStatus applies an effect when the target has no status and the type permits it.
-func (resolver *Resolver) applyMajorStatus(target *engine.Pokemon, targetRef engine.PokemonTarget, status moves.Status, moveType types.Type, action engine.PlayerAction, events *[]engine.Event) (applied bool, err error) {
+func (resolver *Resolver) applyMajorStatus(state *engine.StateSnapshot, target *engine.Pokemon, targetRef engine.PokemonTarget, status moves.Status, moveType types.Type, action engine.PlayerAction, events *[]engine.Event) (applied bool, err error) {
+	if action.Action.Move != nil && action.Action.Move.Flags.Has(moves.FlagPowder) && powderImmune(target) {
+		return
+	}
+
 	if status == "" || target.Status != "" || statusImmune(target, status, moveType) {
 		return
 	}
 
-	if status == moves.StatusSleep && target.Volatile.UproarTurns > 0 {
+	if status == moves.StatusSleep && battleHasUproar(state) {
 		return
 	}
 
@@ -58,6 +62,10 @@ func statusImmune(pokemon *engine.Pokemon, status moves.Status, moveType types.T
 
 // applyStatStages clamps all seven battle stage values to the supported range.
 func applyStatStages(pokemon *engine.Pokemon, change moves.StatStages) (applied moves.StatStages) {
+	if pokemon.Volatile.Foresight && change.Evasion > 0 {
+		change.Evasion = 0
+	}
+
 	var previous moves.StatStages = pokemon.Stages
 	pokemon.Stages.Attack = clampStage(previous.Attack + change.Attack)
 	pokemon.Stages.Defense = clampStage(previous.Defense + change.Defense)

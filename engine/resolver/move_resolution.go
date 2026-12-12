@@ -37,6 +37,16 @@ func (resolver *Resolver) resolveMove(state *engine.StateSnapshot, action engine
 	}
 
 	actor.LastMove = action.Action.Move
+	if actor.Volatile.GlaiveRush {
+		actor.Volatile.GlaiveRush = false
+		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Target: &action.Actor, Volatile: moves.VolatileGlaiverush})
+	}
+
+	if actor.Volatile.Rage && actor.LastMove != moves.ByID.Rage {
+		actor.Volatile.Rage = false
+		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Target: &action.Actor, Volatile: moves.VolatileRage})
+	}
+
 	if actor.Volatile.Electrified {
 		var electrifiedMove moves.Move = *action.Action.Move
 		electrifiedMove.Type = types.Electric
@@ -63,6 +73,15 @@ func (resolver *Resolver) resolveMove(state *engine.StateSnapshot, action engine
 
 	if !canAct {
 		return
+	}
+
+	if actor.Volatile.UproarTurns > 0 && action.Action.Move == moves.ByID.Struggle {
+		actor.Volatile.UproarTurns = 0
+		actor.Volatile.UproarMove = nil
+		actor.Volatile.LockedTurns = 0
+		actor.Volatile.LockedMove = nil
+		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Target: &action.Actor, Volatile: moves.VolatileUproar})
+		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Target: &action.Actor, Volatile: moves.VolatileLockedmove})
 	}
 
 	if actor.Volatile.Powdered && action.Action.Move.Type == types.Fire {
@@ -167,7 +186,7 @@ func (resolver *Resolver) resolveMove(state *engine.StateSnapshot, action engine
 
 		if defender.Protecting && target != action.Actor && move.Flags.Has(moves.FlagProtect) {
 			*events = append(*events, eventFor(engine.EventMoveBlocked, action, &target, 0))
-			if err = resolver.applyProtectionContact(actor, defender, action, events); err != nil {
+			if err = resolver.applyProtectionContact(state, actor, defender, action, events); err != nil {
 				return
 			}
 
@@ -192,12 +211,12 @@ func (resolver *Resolver) resolveMove(state *engine.StateSnapshot, action engine
 			continue
 		}
 
-		if move.Target != moves.TargetNormal && move.Target != moves.TargetAllAdjacentFoes {
+		if move.Target != moves.TargetNormal && move.Target != moves.TargetAllAdjacentFoes && move.Target != moves.TargetAllAdjacent && move.Target != moves.TargetRandomNormal {
 			err = fmt.Errorf("resolver does not support damaging target mode %q", move.Target)
 			return
 		}
 
-		if err = resolver.applyDamagingMove(actor, defender, action, target, events); err != nil {
+		if err = resolver.applyDamagingMove(state, actor, defender, action, target, events); err != nil {
 			return
 		}
 	}

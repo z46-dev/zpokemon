@@ -7,7 +7,19 @@ import (
 )
 
 // applyVolatileStatus applies supported temporary effects to a combatant.
-func (resolver *Resolver) applyVolatileStatus(target *engine.Pokemon, targetRef engine.PokemonTarget, status moves.VolatileStatus, action engine.PlayerAction, events *[]engine.Event) (applied bool, err error) {
+func (resolver *Resolver) applyVolatileStatus(state *engine.StateSnapshot, target *engine.Pokemon, targetRef engine.PokemonTarget, status moves.VolatileStatus, action engine.PlayerAction, events *[]engine.Event) (applied bool, err error) {
+	if status == moves.VolatileCharge {
+		var actor *engine.Pokemon
+		if actor, err = activePokemon(state, action.Actor); err != nil {
+			return
+		}
+
+		actor.Charged = true
+		applied = true
+		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Move: action.Action.Move, Target: &action.Actor, Volatile: status, VolatileActive: true})
+		return
+	}
+
 	switch status {
 	case moves.VolatileConfusion:
 		if target.ConfusionTurns > 0 {
@@ -22,6 +34,14 @@ func (resolver *Resolver) applyVolatileStatus(target *engine.Pokemon, targetRef 
 		if target.ConfusionTurns, err = durationForRoll(durationRoll, 2, 3, 4, 5); err != nil {
 			return
 		}
+		applied = true
+		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Volatile: status, VolatileActive: true})
+	case moves.VolatileMinimize:
+		if target.Volatile.Minimized {
+			return
+		}
+
+		target.Volatile.Minimized = true
 		applied = true
 		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Volatile: status, VolatileActive: true})
 	case moves.VolatileFlinch:
@@ -83,40 +103,16 @@ func (resolver *Resolver) applyVolatileStatus(target *engine.Pokemon, targetRef 
 		target.SaltCured = true
 		applied = true
 		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Volatile: status, VolatileActive: true})
-	case moves.VolatileTaunt:
-		if target.TauntTurns > 0 {
+	case moves.VolatileGlaiverush:
+		if target.Volatile.GlaiveRush {
 			return
 		}
 
-		target.TauntTurns = 3
+		target.Volatile.GlaiveRush = true
 		applied = true
 		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Volatile: status, VolatileActive: true})
-	case moves.VolatileDisable:
-		if target.LastMove == nil || target.DisableTurns > 0 {
-			return
-		}
-
-		target.DisabledMove = target.LastMove
-		target.DisableTurns = 4
-		applied = true
-		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Volatile: status, VolatileActive: true})
-	case moves.VolatileEncore:
-		if target.LastMove == nil || target.EncoreTurns > 0 {
-			return
-		}
-
-		target.EncoreMove = target.LastMove
-		target.EncoreTurns = 3
-		applied = true
-		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Volatile: status, VolatileActive: true})
-	case moves.VolatileTorment:
-		if target.Tormented {
-			return
-		}
-
-		target.Tormented = true
-		applied = true
-		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Volatile: status, VolatileActive: true})
+	case moves.VolatileTaunt, moves.VolatileDisable, moves.VolatileEncore, moves.VolatileTorment:
+		applied, err = resolver.applyAdditionalVolatile(state, target, targetRef, status, action, events)
 	case moves.VolatileLeechseed:
 		if target.LeechSeeded || speciesHasType(target, types.Grass) {
 			return
@@ -142,22 +138,18 @@ func (resolver *Resolver) applyVolatileStatus(target *engine.Pokemon, targetRef 
 		}
 
 		var durationRoll int
-		if durationRoll, err = resolver.randomIntn(2); err != nil {
+		if durationRoll, err = resolver.randomIntn(3); err != nil {
 			return
 		}
 
-		if target.PartialTrapTurns, err = durationForRoll(durationRoll, 5, 6); err != nil {
+		if target.PartialTrapTurns, err = durationForRoll(durationRoll, 5, 6, 7); err != nil {
 			return
 		}
 		target.PartialTrapSource = action.Actor
 		applied = true
 		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Volatile: status, VolatileActive: true})
-	case moves.VolatileCharge:
-		target.Charged = true
-		applied = true
-		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Volatile: status, VolatileActive: true})
 	case moves.VolatileMagnetrise:
-		if target.MagnetRiseTurns > 0 {
+		if target.MagnetRiseTurns > 0 || target.Grounded {
 			return
 		}
 
@@ -173,6 +165,10 @@ func (resolver *Resolver) applyVolatileStatus(target *engine.Pokemon, targetRef 
 		applied = true
 		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Volatile: status, VolatileActive: true})
 	case moves.VolatileSmackdown:
+		if target.Grounded {
+			return
+		}
+
 		target.Grounded = true
 		target.MagnetRiseTurns = 0
 		target.TelekinesisTurns = 0
@@ -187,7 +183,7 @@ func (resolver *Resolver) applyVolatileStatus(target *engine.Pokemon, targetRef 
 		applied = true
 		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Volatile: status, VolatileActive: true})
 	default:
-		applied, err = resolver.applyAdditionalVolatile(target, targetRef, status, action, events)
+		applied, err = resolver.applyAdditionalVolatile(state, target, targetRef, status, action, events)
 	}
 
 	return
@@ -218,13 +214,13 @@ func moveAllowedByVolatiles(pokemon *engine.Pokemon, move *moves.Move) (allowed 
 		return
 	}
 
-	if pokemon.TauntTurns > 0 && move.Category == moves.CategoryStatus {
+	if pokemon.Volatile.TauntTurns > 0 && move.Category == moves.CategoryStatus {
 		allowed = false
-	} else if pokemon.DisableTurns > 0 && pokemon.DisabledMove == move {
+	} else if pokemon.Volatile.DisableTurns > 0 && pokemon.Volatile.DisabledMove == move {
 		allowed = false
-	} else if pokemon.EncoreTurns > 0 && pokemon.EncoreMove != nil && pokemon.EncoreMove != move {
+	} else if pokemon.Volatile.EncoreTurns > 0 && pokemon.Volatile.EncoreMove != nil && pokemon.Volatile.EncoreMove != move {
 		allowed = false
-	} else if pokemon.Tormented && pokemon.LastMove == move {
+	} else if pokemon.Volatile.Tormented && pokemon.LastMove == move {
 		allowed = false
 	}
 

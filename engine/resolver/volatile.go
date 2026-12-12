@@ -22,6 +22,21 @@ func resetTurnConditions(state *engine.StateSnapshot) {
 	}
 }
 
+// battleHasUproar reports whether any active combatant is keeping the field awake.
+func battleHasUproar(state *engine.StateSnapshot) (active bool) {
+	for playerIndex := range state.Players {
+		var player *engine.Player = &state.Players[playerIndex]
+		for _, teamIndex := range player.ActiveIndices {
+			if player.Team[teamIndex].HP > 0 && player.Team[teamIndex].Volatile.UproarTurns > 0 {
+				active = true
+				return
+			}
+		}
+	}
+
+	return
+}
+
 // clearFlinch removes unused one-turn flinch conditions after action resolution.
 func clearFlinch(state *engine.StateSnapshot) {
 	for playerIndex := range state.Players {
@@ -42,7 +57,9 @@ func (resolver *Resolver) tickVolatileStatuses(state *engine.StateSnapshot, even
 				target  engine.PokemonTarget = engine.PokemonTarget{SideID: player.SideID, PlayerID: player.ID, TeamIndex: teamIndex}
 			)
 
-			tickAdditionalVolatiles(pokemon, target, events)
+			if err = resolver.tickAdditionalVolatiles(pokemon, target, events); err != nil {
+				return
+			}
 
 			if pokemon.MagnetRiseTurns > 0 {
 				pokemon.MagnetRiseTurns--
@@ -58,34 +75,11 @@ func (resolver *Resolver) tickVolatileStatuses(state *engine.StateSnapshot, even
 				}
 			}
 
-			if pokemon.TauntTurns > 0 {
-				pokemon.TauntTurns--
-				if pokemon.TauntTurns == 0 {
-					*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: target, Target: &target, Volatile: moves.VolatileTaunt})
-				}
-			}
-
-			if pokemon.DisableTurns > 0 {
-				pokemon.DisableTurns--
-				if pokemon.DisableTurns == 0 {
-					pokemon.DisabledMove = nil
-					*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: target, Target: &target, Volatile: moves.VolatileDisable})
-				}
-			}
-
-			if pokemon.EncoreTurns > 0 {
-				pokemon.EncoreTurns--
-				if pokemon.EncoreTurns == 0 {
-					pokemon.EncoreMove = nil
-					*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: target, Target: &target, Volatile: moves.VolatileEncore})
-				}
-			}
-
 			if pokemon.YawnTurns > 0 {
 				pokemon.YawnTurns--
 				if pokemon.YawnTurns == 0 {
 					*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: pokemon.YawnSource, Target: &target, Move: pokemon.YawnMove, Volatile: moves.VolatileYawn})
-					if pokemon.HP > 0 && pokemon.Status == "" {
+					if pokemon.HP > 0 && pokemon.Status == "" && !battleHasUproar(state) {
 						var sleepRoll int
 						if sleepRoll, err = resolver.randomIntn(3); err != nil {
 							return
@@ -199,7 +193,6 @@ func (resolver *Resolver) canAct(pokemon *engine.Pokemon, action engine.PlayerAc
 		*events = append(*events, event)
 	}
 
-	pokemon.Volatile.GlaiveRush = false
 	return
 }
 

@@ -111,13 +111,7 @@ func applySwitches(state *engine.StateSnapshot, actions []engine.PlayerAction, s
 		outgoing.Charged = false
 		outgoing.Tarred = false
 		outgoing.Grounded = false
-		outgoing.TauntTurns = 0
-		outgoing.EncoreTurns = 0
-		outgoing.DisableTurns = 0
-		outgoing.EncoreMove = nil
-		outgoing.DisabledMove = nil
 		outgoing.LastMove = nil
-		outgoing.Tormented = false
 		outgoing.Volatile = engine.VolatileState{}
 		player.ActiveIndices[activeSlot] = action.Action.SwitchTo
 		switchedOut[action.Actor] = incoming

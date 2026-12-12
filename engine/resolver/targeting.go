@@ -47,6 +47,67 @@ func (resolver *Resolver) selectTargets(state engine.StateSnapshot, action engin
 		return
 	}
 
+	if move.Target == moves.TargetAllAdjacent {
+		for _, player := range state.Players {
+			if sideIsForfeited(state.Sides, player.SideID) {
+				continue
+			}
+
+			for _, teamIndex := range player.ActiveIndices {
+				var candidate engine.PokemonTarget = engine.PokemonTarget{SideID: player.SideID, PlayerID: player.ID, TeamIndex: teamIndex}
+				if candidate != action.Actor && player.Team[teamIndex].HP > 0 {
+					targets = append(targets, candidate)
+				}
+			}
+		}
+
+		if len(targets) == 0 {
+			err = fmt.Errorf("move has no active adjacent targets")
+		}
+
+		return
+	}
+
+	if move.Target == moves.TargetRandomNormal {
+		for _, player := range state.Players {
+			if player.SideID == action.Actor.SideID || sideIsForfeited(state.Sides, player.SideID) {
+				continue
+			}
+
+			for _, teamIndex := range player.ActiveIndices {
+				if player.Team[teamIndex].HP > 0 {
+					targets = append(targets, engine.PokemonTarget{SideID: player.SideID, PlayerID: player.ID, TeamIndex: teamIndex})
+				}
+			}
+		}
+
+		if len(targets) == 0 {
+			err = fmt.Errorf("move has no active opposing targets")
+			return
+		}
+
+		var targetIndex int
+		if targetIndex, err = resolver.randomIntn(len(targets)); err != nil {
+			return
+		}
+
+		targets = []engine.PokemonTarget{targets[targetIndex]}
+		return
+	}
+
+	if move == moves.ByID.Spotlight {
+		if action.Action.Target == nil {
+			err = fmt.Errorf("Spotlight needs a target")
+			return
+		}
+
+		if _, err = activePokemon(&state, *action.Action.Target); err == nil {
+			targets = append(targets, *action.Action.Target)
+		}
+
+		return
+	}
+
 	if action.Action.Target != nil {
 		var target engine.PokemonTarget = *action.Action.Target
 		if _, err = activePokemon(&state, target); err != nil {
@@ -58,7 +119,12 @@ func (resolver *Resolver) selectTargets(state engine.StateSnapshot, action engin
 			return
 		}
 
-		target = redirectSingleTarget(state, action.Actor.SideID, target)
+		var attacker *engine.Pokemon
+		if attacker, err = activePokemon(&state, action.Actor); err != nil {
+			return
+		}
+
+		target = redirectSingleTarget(state, action.Actor.SideID, attacker, target)
 		targets = append(targets, target)
 		return
 	}
@@ -92,7 +158,7 @@ func (resolver *Resolver) selectTargets(state engine.StateSnapshot, action engin
 }
 
 // redirectSingleTarget routes a single-target move to an active opposing redirection effect.
-func redirectSingleTarget(state engine.StateSnapshot, attackingSide string, original engine.PokemonTarget) (target engine.PokemonTarget) {
+func redirectSingleTarget(state engine.StateSnapshot, attackingSide string, attacker *engine.Pokemon, original engine.PokemonTarget) (target engine.PokemonTarget) {
 	target = original
 	for _, player := range state.Players {
 		if player.SideID != original.SideID || player.SideID == attackingSide {
@@ -101,7 +167,7 @@ func redirectSingleTarget(state engine.StateSnapshot, attackingSide string, orig
 
 		for _, teamIndex := range player.ActiveIndices {
 			var pokemon engine.Pokemon = player.Team[teamIndex]
-			if pokemon.HP > 0 && (pokemon.Volatile.FollowMe || pokemon.Volatile.RagePowder || pokemon.Volatile.Spotlight) {
+			if pokemon.HP > 0 && (pokemon.Volatile.FollowMe || pokemon.Volatile.Spotlight || (pokemon.Volatile.RagePowder && !powderImmune(attacker))) {
 				target = engine.PokemonTarget{SideID: player.SideID, PlayerID: player.ID, TeamIndex: teamIndex}
 				return
 			}
