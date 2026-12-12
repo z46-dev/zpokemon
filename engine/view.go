@@ -25,6 +25,7 @@ type HealthReading struct {
 // PokemonView contains only information this player may see about one combatant.
 type PokemonView struct {
 	Species *species.Species
+	Level   uint8
 	Health  HealthReading
 	Active  bool
 	Moves   []*moves.Move
@@ -133,6 +134,7 @@ func participantView(participant Player, viewerSideID string, hideOpponentHealth
 
 		view.Team[index] = PokemonView{
 			Species: pokemon.Species,
+			Level:   pokemon.Level,
 			Health:  reading,
 			Active:  containsIndex(participant.ActiveIndices, index),
 		}

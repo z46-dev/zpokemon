@@ -170,6 +170,7 @@ func createPokemon(build PokemonConfig, mode StatMode) (pokemon Pokemon, err err
 		alignment         *natures.Nature = build.StatAlignment
 		nature            *natures.Nature = build.Nature
 		calculationNature *natures.Nature
+		battleLevel       uint8 = build.Level
 		stats             StatSpread
 	)
 
@@ -200,9 +201,13 @@ func createPokemon(build PokemonConfig, mode StatMode) (pokemon Pokemon, err err
 		return
 	}
 
+	if mode == StatModeChampions {
+		battleLevel = 50
+	}
+
 	pokemon = Pokemon{
 		Species: build.Species, Moves: append([]*moves.Move(nil), build.Moves...), Ability: build.Ability,
-		Item: build.Item, Level: build.Level, Nature: nature, StatAlignment: alignment,
+		Item: build.Item, Level: battleLevel, Nature: nature, StatAlignment: alignment,
 		EVs: build.EVs, IVs: build.IVs, StatPoints: build.StatPoints, Stats: stats,
 		HP: stats.HP, MaxHP: stats.HP,
 	}

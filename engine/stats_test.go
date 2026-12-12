@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/z46-dev/zpokemon/dex/moves"
 	"github.com/z46-dev/zpokemon/dex/natures"
 	"github.com/z46-dev/zpokemon/dex/species"
 )
@@ -34,12 +35,69 @@ func TestCalculateChampionsStats(t *testing.T) {
 	assert.Equal(t, StatSpread{HP: 122, Attack: 75, Defense: 101, SpecialAttack: 105, SpecialDefense: 85, Speed: 65}, stats)
 }
 
+// TestCreatePokemonNormalizesChampionsLevel ensures move damage uses the format's level cap.
+func TestCreatePokemonNormalizesChampionsLevel(t *testing.T) {
+	var expectedStats StatSpread
+	for _, level := range []uint8{1, 50, 100} {
+		var (
+			pokemon Pokemon
+			err     error
+		)
+
+		if pokemon, err = createPokemon(PokemonConfig{
+			Species: species.ByID.Bulbasaur,
+			Moves:   []*moves.Move{moves.ByID.Tackle},
+			Level:   level,
+		}, StatModeChampions); !assert.NoError(t, err) {
+			return
+		}
+
+		assert.Equal(t, uint8(50), pokemon.Level)
+		if level == 1 {
+			expectedStats = pokemon.Stats
+		} else {
+			assert.Equal(t, expectedStats, pokemon.Stats)
+		}
+	}
+}
+
+// TestCreatePokemonKeepsTraditionalLevel verifies traditional stats still scale with configured level.
+func TestCreatePokemonKeepsTraditionalLevel(t *testing.T) {
+	var (
+		lowLevel  Pokemon
+		highLevel Pokemon
+		err       error
+	)
+
+	if lowLevel, err = createPokemon(PokemonConfig{
+		Species: species.ByID.Bulbasaur,
+		Moves:   []*moves.Move{moves.ByID.Tackle},
+		Level:   1,
+	}, StatModeTraditional); !assert.NoError(t, err) {
+		return
+	}
+
+	if highLevel, err = createPokemon(PokemonConfig{
+		Species: species.ByID.Bulbasaur,
+		Moves:   []*moves.Move{moves.ByID.Tackle},
+		Level:   50,
+	}, StatModeTraditional); !assert.NoError(t, err) {
+		return
+	}
+
+	assert.Equal(t, uint8(1), lowLevel.Level)
+	assert.Equal(t, uint8(50), highLevel.Level)
+	assert.Less(t, lowLevel.MaxHP, highLevel.MaxHP)
+	assert.Less(t, lowLevel.Stats.Attack, highLevel.Stats.Attack)
+}
+
 // TestCalculateNeutralNature leaves all five non-HP stats unmodified.
 func TestCalculateNeutralNature(t *testing.T) {
 	var (
 		stats StatSpread
 		err   error
 	)
+
 	stats, err = CalculateStats(species.ByID.Bulbasaur, 50, natures.ByName.Hardy, StatSpread{}, StatSpread{}, StatSpread{}, StatModeTraditional)
 	assert.NoError(t, err)
 	assert.Equal(t, StatSpread{HP: 105, Attack: 54, Defense: 54, SpecialAttack: 70, SpecialDefense: 70, Speed: 50}, stats)
@@ -51,23 +109,20 @@ func TestCalculateStatsRejectsInvalidBuilds(t *testing.T) {
 		stats StatSpread
 		err   error
 	)
+
 	stats, err = CalculateStats(species.ByID.Bulbasaur, 0, natures.ByName.Hardy, StatSpread{}, StatSpread{}, StatSpread{}, StatModeTraditional)
 	assert.Error(t, err)
 	assert.Zero(t, stats)
-	stats, err = CalculateStats(species.ByID.Bulbasaur, 50, natures.ByName.Hardy,
-		StatSpread{HP: 253}, StatSpread{}, StatSpread{}, StatModeTraditional)
+	stats, err = CalculateStats(species.ByID.Bulbasaur, 50, natures.ByName.Hardy, StatSpread{HP: 253}, StatSpread{}, StatSpread{}, StatModeTraditional)
 	assert.Error(t, err)
 	assert.Zero(t, stats)
-	stats, err = CalculateStats(species.ByID.Bulbasaur, 50, natures.ByName.Hardy,
-		StatSpread{}, StatSpread{Speed: 32}, StatSpread{}, StatModeTraditional)
+	stats, err = CalculateStats(species.ByID.Bulbasaur, 50, natures.ByName.Hardy, StatSpread{}, StatSpread{Speed: 32}, StatSpread{}, StatModeTraditional)
 	assert.Error(t, err)
 	assert.Zero(t, stats)
-	stats, err = CalculateStats(species.ByID.Bulbasaur, 50, natures.ByName.Hardy,
-		StatSpread{}, StatSpread{}, StatSpread{HP: 33}, StatModeChampions)
+	stats, err = CalculateStats(species.ByID.Bulbasaur, 50, natures.ByName.Hardy, StatSpread{}, StatSpread{}, StatSpread{HP: 33}, StatModeChampions)
 	assert.Error(t, err)
 	assert.Zero(t, stats)
-	stats, err = CalculateStats(species.ByID.Bulbasaur, 50, natures.ByName.Hardy,
-		StatSpread{}, StatSpread{}, StatSpread{HP: 32, Attack: 32, Defense: 3}, StatModeChampions)
+	stats, err = CalculateStats(species.ByID.Bulbasaur, 50, natures.ByName.Hardy, StatSpread{}, StatSpread{}, StatSpread{HP: 32, Attack: 32, Defense: 3}, StatModeChampions)
 	assert.Error(t, err)
 	assert.Zero(t, stats)
 }

@@ -24,9 +24,9 @@ func formatTeam(participant engine.ParticipantView) (text string) {
 		}
 
 		if pokemon.Health.Unit == engine.HealthPercentage {
-			fmt.Fprintf(&builder, "%s%-13s %5.1f%% HP%s\n", marker, pokemon.Species.Name, pokemon.Health.Value, stateLabel)
+			fmt.Fprintf(&builder, "%s%-13s Lv.%d %5.1f%% HP%s\n", marker, pokemon.Species.Name, pokemon.Level, pokemon.Health.Value, stateLabel)
 		} else {
-			fmt.Fprintf(&builder, "%s%-13s %3.0f/%-3.0f HP%s\n", marker, pokemon.Species.Name, pokemon.Health.Value, pokemon.Health.Maximum, stateLabel)
+			fmt.Fprintf(&builder, "%s%-13s Lv.%d %3.0f/%-3.0f HP%s\n", marker, pokemon.Species.Name, pokemon.Level, pokemon.Health.Value, pokemon.Health.Maximum, stateLabel)
 		}
 
 		fmt.Fprintf(&builder, " [%s]\n", healthBar(int(pokemon.Health.Value), int(pokemon.Health.Maximum)))

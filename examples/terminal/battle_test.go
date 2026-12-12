@@ -23,6 +23,7 @@ func TestTerminalBattleRefreshAndChoice(t *testing.T) {
 
 	game.refresh()
 	assert.Contains(t, game.player.GetText(true), "Bulbasaur")
+	assert.Contains(t, game.player.GetText(true), "Lv.50")
 	assert.Contains(t, game.player.GetText(true), "120/120 HP")
 	assert.Contains(t, game.trainer.GetText(true), "Pikachu")
 	assert.Contains(t, game.trainer.GetText(true), "100.0% HP")

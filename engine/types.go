@@ -28,7 +28,7 @@ type Pokemon struct {
 	Moves   []*moves.Move
 	Ability *abilities.Ability
 	Item    *items.Item
-	// Level is retained for battle rules; Champions stat calculation ignores it.
+	// Level is the effective battle level; Champions battles normalize it to 50.
 	Level  uint8
 	Nature *natures.Nature
 	// StatAlignment can differ from Nature when a mint changes stat modifiers.
@@ -48,7 +48,7 @@ type PokemonConfig struct {
 	Moves   []*moves.Move
 	Ability *abilities.Ability
 	Item    *items.Item
-	// Level is retained for battle rules; Champions stat calculation ignores it.
+	// Level is the configured level; Champions battles normalize it to 50.
 	Level  uint8
 	Nature *natures.Nature
 	// StatAlignment can differ from Nature when a mint changes stat modifiers.

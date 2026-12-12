@@ -46,9 +46,14 @@ func (game *terminalBattle) showBattleOptions() {
 		var (
 			selectedMove  *moves.Move = move
 			effectiveness string      = moveEffectiveness(game.view, move)
+			priorityLabel string
 		)
 
-		game.choices.AddItem(fmt.Sprintf("%s · %s · %d power · %d%% acc · %s", move.Name, move.Type, move.BasePower, move.Accuracy, effectiveness), "", 0, func() {
+		if move.Priority != 0 {
+			priorityLabel = fmt.Sprintf(" · priority %+d", move.Priority)
+		}
+
+		game.choices.AddItem(fmt.Sprintf("%s · %s · %d power · %d%% acc · %s%s", move.Name, move.Type, move.BasePower, move.Accuracy, effectiveness, priorityLabel), "", 0, func() {
 			game.submitPlayerAction(game.request, engine.Action{Kind: engine.ActionUseMove, Move: selectedMove})
 		})
 	}

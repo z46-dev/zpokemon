@@ -26,7 +26,7 @@ type StatSpread struct {
 	Speed          int
 }
 
-// CalculateStats applies the selected game's level, training, and nature rules.
+// CalculateStats applies traditional level-scaled rules or Champions stat-point rules.
 func CalculateStats(speciesData *species.Species, level uint8, nature *natures.Nature, evs, ivs, statPoints StatSpread, mode StatMode) (stats StatSpread, err error) {
 	if speciesData == nil {
 		err = fmt.Errorf("species is required")
