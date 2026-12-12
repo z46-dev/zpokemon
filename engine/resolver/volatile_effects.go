@@ -1,8 +1,6 @@
 package resolver
 
 import (
-	"fmt"
-
 	"github.com/z46-dev/zpokemon/dex/moves"
 	"github.com/z46-dev/zpokemon/dex/types"
 	"github.com/z46-dev/zpokemon/engine"
@@ -189,7 +187,7 @@ func (resolver *Resolver) applyVolatileStatus(target *engine.Pokemon, targetRef 
 		applied = true
 		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Volatile: status, VolatileActive: true})
 	default:
-		err = fmt.Errorf("unsupported volatile status %q", status)
+		applied, err = resolver.applyAdditionalVolatile(target, targetRef, status, action, events)
 	}
 
 	return
@@ -198,7 +196,7 @@ func (resolver *Resolver) applyVolatileStatus(target *engine.Pokemon, targetRef 
 // supportedVolatile reports volatile effects that currently have battle behavior.
 func supportedVolatile(status moves.VolatileStatus) (supported bool) {
 	switch status {
-	case moves.VolatileAquaring, moves.VolatileBanefulbunker, moves.VolatileBurningbulwark, moves.VolatileCharge, moves.VolatileConfusion, moves.VolatileDisable, moves.VolatileEncore, moves.VolatileEndure, moves.VolatileFlinch, moves.VolatileIngrain, moves.VolatileKingsshield, moves.VolatileLeechseed, moves.VolatileMagnetrise, moves.VolatileMaxguard, moves.VolatileNightmare, moves.VolatileObstruct, moves.VolatilePartiallytrapped, moves.VolatileProtect, moves.VolatileSaltcure, moves.VolatileSilktrap, moves.VolatileSmackdown, moves.VolatileSpikyshield, moves.VolatileSubstitute, moves.VolatileTarshot, moves.VolatileTaunt, moves.VolatileTelekinesis, moves.VolatileTorment, moves.VolatileYawn:
+	case moves.VolatileAquaring, moves.VolatileAttract, moves.VolatileBanefulbunker, moves.VolatileBide, moves.VolatileBurningbulwark, moves.VolatileCharge, moves.VolatileConfusion, moves.VolatileCurse, moves.VolatileDefensecurl, moves.VolatileDestinybond, moves.VolatileDisable, moves.VolatileDragoncheer, moves.VolatileElectrify, moves.VolatileEmbargo, moves.VolatileEncore, moves.VolatileEndure, moves.VolatileFlinch, moves.VolatileFocusenergy, moves.VolatileFollowme, moves.VolatileForesight, moves.VolatileGastroacid, moves.VolatileGlaiverush, moves.VolatileGrudge, moves.VolatileHealblock, moves.VolatileHelpinghand, moves.VolatileImprison, moves.VolatileIngrain, moves.VolatileKingsshield, moves.VolatileLaserfocus, moves.VolatileLeechseed, moves.VolatileLockedmove, moves.VolatileMagiccoat, moves.VolatileMagnetrise, moves.VolatileMaxguard, moves.VolatileMinimize, moves.VolatileMiracleeye, moves.VolatileMustrecharge, moves.VolatileNightmare, moves.VolatileNoretreat, moves.VolatileObstruct, moves.VolatileOctolock, moves.VolatilePartiallytrapped, moves.VolatilePowder, moves.VolatilePowershift, moves.VolatilePowertrick, moves.VolatileProtect, moves.VolatileRage, moves.VolatileRagepowder, moves.VolatileRoost, moves.VolatileSaltcure, moves.VolatileSilktrap, moves.VolatileSmackdown, moves.VolatileSnatch, moves.VolatileSparklingaria, moves.VolatileSpikyshield, moves.VolatileSpotlight, moves.VolatileStockpile, moves.VolatileSubstitute, moves.VolatileSyrupbomb, moves.VolatileTarshot, moves.VolatileTaunt, moves.VolatileTelekinesis, moves.VolatileTorment, moves.VolatileUproar, moves.VolatileYawn:
 		supported = true
 	}
 
@@ -209,6 +207,14 @@ func supportedVolatile(status moves.VolatileStatus) (supported bool) {
 func moveAllowedByVolatiles(pokemon *engine.Pokemon, move *moves.Move) (allowed bool) {
 	allowed = true
 	if move == moves.ByID.Struggle {
+		return
+	}
+
+	if pokemon.Volatile.BideTurns > 0 && move != moves.ByID.Bide {
+		allowed = false
+	}
+
+	if !allowed {
 		return
 	}
 

@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/z46-dev/zpokemon/dex/moves"
+	"github.com/z46-dev/zpokemon/dex/species"
 	"github.com/z46-dev/zpokemon/dex/types"
 	"github.com/z46-dev/zpokemon/engine"
 )
@@ -30,6 +32,7 @@ func TestTerminalBattleRefreshAndChoice(t *testing.T) {
 	assert.NotContains(t, game.trainer.GetText(true), "110/110 HP")
 	assert.True(t, game.battle.Regulation().HidesOpponentHealth())
 	assert.Contains(t, game.timerView.GetText(true), "Action timer:")
+	assert.Contains(t, game.timerView.GetText(true), "Turn 1")
 	assert.Equal(t, menuAction, game.menuMode)
 	assert.Equal(t, 2, game.choices.GetItemCount())
 
@@ -72,7 +75,83 @@ func TestTerminalBattleRefreshAndChoice(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, uint64(2), view.Turn)
 	assert.NotEmpty(t, game.log)
+	assert.Contains(t, game.log[0], "Turn 1")
 	assert.True(t, strings.Contains(game.eventView.GetText(true), "used"))
+	assert.Contains(t, game.eventView.GetText(true), "Turn 1")
+}
+
+// TestTerminalBattleLogAddsOneSeparatorPerTurn verifies separators stay unique as the log advances.
+func TestTerminalBattleLogAddsOneSeparatorPerTurn(t *testing.T) {
+	var game terminalBattle
+	game.appendTurnSeparator(1)
+	game.appendLog("First turn action")
+	game.appendTurnSeparator(1)
+	game.appendTurnSeparator(2)
+
+	assert.Equal(t, []string{"────── Turn 1 ──────", "First turn action", "────── Turn 2 ──────"}, game.log)
+}
+
+// TestTerminalBattleLogsFreshResolutionEventsWithinSameTurn verifies replacements do not hide the next move event.
+func TestTerminalBattleLogsFreshResolutionEventsWithinSameTurn(t *testing.T) {
+	var game terminalBattle
+	game.appendBattleEvents(engine.PlayerView{Turn: 3, Phase: engine.PhaseAwaitingPresentation, Player: engine.ParticipantView{ID: "p1", Name: "Player", Team: []engine.PokemonView{{Species: species.ByID.Bulbasaur}, {Species: species.ByID.Squirtle}}}, Opponents: []engine.ParticipantView{{ID: "p2", Name: "Trainer", Team: []engine.PokemonView{{Species: species.ByID.Charmander}, {Species: species.ByID.Charizard}}}}, Events: []engine.EventView{{Kind: engine.EventPokemonSwitched, Actor: engine.PokemonTarget{PlayerID: "p2"}, Target: &engine.PokemonTarget{PlayerID: "p2", TeamIndex: 1}}}})
+	game.appendBattleEvents(engine.PlayerView{Turn: 3, Phase: engine.PhaseAwaitingPresentation, Player: engine.ParticipantView{ID: "p1", Name: "Player", Team: []engine.PokemonView{{Species: species.ByID.Bulbasaur}, {Species: species.ByID.Squirtle}}}, Opponents: []engine.ParticipantView{{ID: "p2", Name: "Trainer", Team: []engine.PokemonView{{Species: species.ByID.Charmander}, {Species: species.ByID.Charizard}}}}, Events: []engine.EventView{{Kind: engine.EventMoveUsed, Actor: engine.PokemonTarget{PlayerID: "p1"}, Move: moves.ByID.Tackle, Target: &engine.PokemonTarget{PlayerID: "p2"}}}})
+
+	assert.Len(t, game.log, 3)
+	assert.Contains(t, game.log[1], "switched")
+	assert.Contains(t, game.log[2], "used")
+}
+
+// TestTerminalBattlePausesForUTurnReplacementBeforeTheRemainingMove checks the pivot decision is mid-turn.
+func TestTerminalBattlePausesForUTurnReplacementBeforeTheRemainingMove(t *testing.T) {
+	var (
+		game *terminalBattle
+		err  error
+	)
+	game, err = newTerminalBattle()
+	if !assert.NoError(t, err) {
+		return
+	}
+	game.refresh()
+	game.submitPlayerAction(game.request, engine.Action{Kind: engine.ActionUseMove, Move: game.findMove(game.request, "uturn")})
+
+	var view engine.PlayerView
+	view, err = game.battle.ViewFor(playerID)
+	if !assert.NoError(t, err) {
+		return
+	}
+	if !assert.Equal(t, engine.PhaseAwaitingPivot, view.Phase) {
+		return
+	}
+	assert.Equal(t, menuPivot, game.menuMode)
+	assert.Equal(t, 2, game.choices.GetItemCount())
+	assert.Contains(t, game.eventView.GetText(true), "used U-turn")
+	assert.NotContains(t, game.eventView.GetText(true), "Earth Power")
+
+	game.choices.GetItemSelectedFunc(0)()
+	view, err = game.battle.ViewFor(playerID)
+	if !assert.NoError(t, err) {
+		return
+	}
+	assert.Equal(t, uint64(2), view.Turn)
+	assert.Contains(t, game.eventView.GetText(true), "switched out")
+	assert.Contains(t, game.eventView.GetText(true), "used Sludge Bomb")
+
+	var garchomp engine.PokemonView
+	garchomp, _ = teamPokemon(view, playerID, 1)
+	assert.True(t, garchomp.Active)
+	assert.Less(t, garchomp.Health.Value, garchomp.Health.Maximum)
+}
+
+// findMove returns the selected move by generated ID for a request.
+func (game *terminalBattle) findMove(request engine.ActionRequest, id string) (move *moves.Move) {
+	for _, candidate := range request.Moves {
+		if candidate.ID == id {
+			move = candidate
+			return
+		}
+	}
+	return
 }
 
 // TestEffectivenessLabelsCombineDualTypes verifies every expected displayed multiplier.

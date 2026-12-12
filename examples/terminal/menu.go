@@ -14,6 +14,7 @@ const (
 	menuBattle
 	menuSwitch
 	menuReplacement
+	menuPivot
 	menuFinished
 )
 
@@ -123,7 +124,7 @@ func supportedMenuMove(move *moves.Move) (supported bool) {
 // supportedMenuVolatile matches volatile effects resolved by the current engine slice.
 func supportedMenuVolatile(status moves.VolatileStatus) (supported bool) {
 	switch status {
-	case moves.VolatileAquaring, moves.VolatileBanefulbunker, moves.VolatileBurningbulwark, moves.VolatileCharge, moves.VolatileConfusion, moves.VolatileDisable, moves.VolatileEncore, moves.VolatileEndure, moves.VolatileFlinch, moves.VolatileIngrain, moves.VolatileKingsshield, moves.VolatileLeechseed, moves.VolatileMagnetrise, moves.VolatileMaxguard, moves.VolatileNightmare, moves.VolatileObstruct, moves.VolatilePartiallytrapped, moves.VolatileProtect, moves.VolatileSaltcure, moves.VolatileSilktrap, moves.VolatileSmackdown, moves.VolatileSpikyshield, moves.VolatileSubstitute, moves.VolatileTarshot, moves.VolatileTaunt, moves.VolatileTelekinesis, moves.VolatileTorment, moves.VolatileYawn:
+	case moves.VolatileAquaring, moves.VolatileAttract, moves.VolatileBanefulbunker, moves.VolatileBurningbulwark, moves.VolatileCharge, moves.VolatileConfusion, moves.VolatileCurse, moves.VolatileDefensecurl, moves.VolatileDestinybond, moves.VolatileDisable, moves.VolatileDragoncheer, moves.VolatileElectrify, moves.VolatileEmbargo, moves.VolatileEncore, moves.VolatileEndure, moves.VolatileFlinch, moves.VolatileFocusenergy, moves.VolatileFollowme, moves.VolatileForesight, moves.VolatileGastroacid, moves.VolatileGlaiverush, moves.VolatileGrudge, moves.VolatileHealblock, moves.VolatileHelpinghand, moves.VolatileImprison, moves.VolatileIngrain, moves.VolatileKingsshield, moves.VolatileLaserfocus, moves.VolatileLeechseed, moves.VolatileLockedmove, moves.VolatileMagiccoat, moves.VolatileMagnetrise, moves.VolatileMaxguard, moves.VolatileMinimize, moves.VolatileMiracleeye, moves.VolatileMustrecharge, moves.VolatileNightmare, moves.VolatileNoretreat, moves.VolatileObstruct, moves.VolatileOctolock, moves.VolatilePartiallytrapped, moves.VolatilePowder, moves.VolatilePowershift, moves.VolatilePowertrick, moves.VolatileProtect, moves.VolatileRage, moves.VolatileRagepowder, moves.VolatileRoost, moves.VolatileSaltcure, moves.VolatileSilktrap, moves.VolatileSmackdown, moves.VolatileSnatch, moves.VolatileSparklingaria, moves.VolatileSpikyshield, moves.VolatileSpotlight, moves.VolatileStockpile, moves.VolatileSubstitute, moves.VolatileSyrupbomb, moves.VolatileTarshot, moves.VolatileTaunt, moves.VolatileTelekinesis, moves.VolatileTorment, moves.VolatileUproar, moves.VolatileYawn:
 		supported = true
 	}
 
@@ -178,6 +179,24 @@ func (game *terminalBattle) showReplacementOptions() {
 		})
 	}
 
+	game.choices.SetCurrentItem(0)
+}
+
+// showPivotOptions requires an immediate reserve choice after U-turn succeeds.
+func (game *terminalBattle) showPivotOptions() {
+	game.menuMode = menuPivot
+	game.choices.Clear()
+	game.choices.SetTitle(fmt.Sprintf(" %s used U-turn · choose a replacement ", game.request.Active.Species.Name))
+	for _, teamIndex := range game.request.Switches {
+		var (
+			index   int = teamIndex
+			pokemon engine.PokemonView
+		)
+		pokemon, _ = teamPokemon(game.view, playerID, index)
+		game.choices.AddItem(fmt.Sprintf("%s · %.0f/%.0f HP", pokemon.Species.Name, pokemon.Health.Value, pokemon.Health.Maximum), "", 0, func() {
+			game.submitPlayerAction(game.request, engine.Action{Kind: engine.ActionSwitch, SwitchTo: index})
+		})
+	}
 	game.choices.SetCurrentItem(0)
 }
 

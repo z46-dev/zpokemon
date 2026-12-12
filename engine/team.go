@@ -154,6 +154,11 @@ func createPokemon(build PokemonConfig, mode StatMode) (pokemon Pokemon, err err
 		return
 	}
 
+	if build.Gender > GenderFemale {
+		err = fmt.Errorf("gender is invalid")
+		return
+	}
+
 	if len(build.Moves) == 0 || len(build.Moves) > 4 {
 		err = fmt.Errorf("a battle Pokémon must have between one and four moves")
 		return
@@ -207,7 +212,7 @@ func createPokemon(build PokemonConfig, mode StatMode) (pokemon Pokemon, err err
 
 	pokemon = Pokemon{
 		Species: build.Species, Moves: append([]*moves.Move(nil), build.Moves...), Ability: build.Ability,
-		Item: build.Item, Level: battleLevel, Nature: nature, StatAlignment: alignment,
+		Item: build.Item, Gender: build.Gender, Level: battleLevel, Nature: nature, StatAlignment: alignment,
 		EVs: build.EVs, IVs: build.IVs, StatPoints: build.StatPoints, Stats: stats,
 		HP: stats.HP, MaxHP: stats.HP,
 	}

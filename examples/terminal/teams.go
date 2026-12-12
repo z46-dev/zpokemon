@@ -11,16 +11,16 @@ import (
 func playerTeam() (team []engine.PokemonConfig) {
 	team = []engine.PokemonConfig{
 		{
+			Species: species.ByID.Meowscarada, Moves: []*moves.Move{moves.ByID.Leafblade, moves.ByID.Playrough, moves.ByID.Knockoff, moves.ByID.Uturn},
+			Nature: natures.ByName.Jolly, StatPoints: engine.StatSpread{HP: 2, Attack: 32, Speed: 32}, Level: 50,
+		},
+		{
 			Species: species.ByID.Garchomp, Moves: []*moves.Move{moves.ByID.Dragonclaw, moves.ByID.Poisonjab, moves.ByID.Rockslide, moves.ByID.Swordsdance},
 			Nature: natures.ByName.Jolly, StatPoints: engine.StatSpread{HP: 2, Attack: 32, Speed: 32}, Level: 50,
 		},
 		{
 			Species: species.ByID.Primarina, Moves: []*moves.Move{moves.ByID.Moonblast, moves.ByID.Icebeam, moves.ByID.Psychic, moves.ByID.Energyball},
 			Nature: natures.ByName.Modest, StatPoints: engine.StatSpread{HP: 32, SpecialAttack: 32, Speed: 2}, Level: 50,
-		},
-		{
-			Species: species.ByID.Meowscarada, Moves: []*moves.Move{moves.ByID.Leafblade, moves.ByID.Playrough, moves.ByID.Knockoff, moves.ByID.Uturn},
-			Nature: natures.ByName.Jolly, StatPoints: engine.StatSpread{HP: 2, Attack: 32, Speed: 32}, Level: 50,
 		},
 	}
 
@@ -66,5 +66,11 @@ func chooseAIAction(request engine.ActionRequest) (action engine.Action) {
 	}
 
 	action = engine.Action{Kind: engine.ActionUseMove, Move: selected}
+	return
+}
+
+// chooseAIReplacementAction picks the first available reserve for a required pivot switch.
+func chooseAIReplacementAction(request engine.ActionRequest) (action engine.Action) {
+	action = engine.Action{Kind: engine.ActionSwitch, SwitchTo: request.Switches[0]}
 	return
 }

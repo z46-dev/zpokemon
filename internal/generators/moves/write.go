@@ -144,7 +144,7 @@ func writeCatalog(output *bytes.Buffer, moves []generatedMove) {
 
 // Writes typed move fields and the complete original Showdown record.
 func writeMoveLiteral(output *bytes.Buffer, item generatedMove) {
-	fmt.Fprintf(output, "ID: %q, Number: %d, Name: %q, Type: types.%s, Category: Category%s, BasePower: %d, Accuracy: %d, AlwaysHits: %t, PP: %d, Priority: %d, Target: Target%s, Flags: %s, Effects: %s, IsNonstandard: %q, ShowdownData: %s",
+	fmt.Fprintf(output, "ID: %q, Number: %d, Name: %q, Type: types.%s, Category: Category%s, BasePower: %d, Accuracy: %d, AlwaysHits: %t, PP: %d, Priority: %d, CritRatio: %d, Target: Target%s, Flags: %s, Effects: %s, IsNonstandard: %q, ShowdownData: %s",
 		item.ID,
 		item.Data.Number,
 		item.Data.Name,
@@ -155,6 +155,7 @@ func writeMoveLiteral(output *bytes.Buffer, item generatedMove) {
 		item.AlwaysHits,
 		item.Data.PP,
 		item.Data.Priority,
+		item.Data.CritRatio,
 		generators.ExportedIdentifier(item.Data.Target),
 		flagExpression(item.Data.Flags),
 		effectsExpression(item.Effects),

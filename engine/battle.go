@@ -134,7 +134,7 @@ func (battle *Battle) startActionWindow(now time.Time) {
 				}
 			)
 
-			if player.Team[activeIndex].PartialTrapTurns == 0 && !player.Team[activeIndex].Ingrained {
+			if player.Team[activeIndex].PartialTrapTurns == 0 && !player.Team[activeIndex].Ingrained && player.Team[activeIndex].Volatile.OctolockSource == (PokemonTarget{}) && !player.Team[activeIndex].Volatile.NoRetreat {
 				for teamIndex, pokemon := range player.Team {
 					if !containsIndex(player.ActiveIndices, teamIndex) && pokemon.HP > 0 {
 						request.Switches = append(request.Switches, teamIndex)

@@ -85,6 +85,35 @@ func TestResolveDamageMatchesExpectedRolls(t *testing.T) {
 	}
 }
 
+// TestResolveLaserFocusForcesCriticalDamage verifies a focused attack uses the critical damage modifier.
+func TestResolveLaserFocusForcesCriticalDamage(t *testing.T) {
+	var (
+		attacker engine.Pokemon = engine.Pokemon{Species: species.ByID.Bulbasaur, Moves: []*moves.Move{moves.ByID.Tackle}, Level: 50, Stats: engine.StatSpread{Attack: 100}, HP: 1000, MaxHP: 1000}
+		defender engine.Pokemon = engine.Pokemon{Species: species.ByID.Squirtle, Moves: []*moves.Move{moves.ByID.Tackle}, Level: 50, Stats: engine.StatSpread{Defense: 100}, HP: 1000, MaxHP: 1000}
+		state    engine.StateSnapshot
+		result   engine.Resolution
+		err      error
+	)
+
+	attacker.Volatile.LaserFocus = true
+	state = engine.StateSnapshot{
+		Sides: []engine.Side{{ID: "red", PlayerIDs: []string{"p1"}, ActiveSlots: 1}, {ID: "blue", PlayerIDs: []string{"p2"}, ActiveSlots: 1}},
+		Players: []engine.Player{
+			{ID: "p1", SideID: "red", ActiveIndices: []int{0}, Team: []engine.Pokemon{attacker}},
+			{ID: "p2", SideID: "blue", ActiveIndices: []int{0}, Team: []engine.Pokemon{defender}},
+		},
+	}
+
+	if result, err = resolver.NewWithRandomSource(regulation.Champions(), fixedRandom{}).Resolve(state, []engine.PlayerAction{{
+		PlayerID: "p1", Actor: engine.PokemonTarget{SideID: "red", PlayerID: "p1", TeamIndex: 0}, Action: engine.Action{Kind: engine.ActionUseMove, Move: moves.ByID.Tackle},
+	}}); !assert.NoError(t, err) {
+		return
+	}
+
+	assert.Equal(t, 24, result.Events[0].Amount)
+	assert.True(t, result.Events[0].Critical)
+}
+
 // TestResolveMovePriorityPrecedesSpeed verifies a positive move priority beats higher Speed.
 func TestResolveMovePriorityPrecedesSpeed(t *testing.T) {
 	var (

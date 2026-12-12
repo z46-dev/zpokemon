@@ -28,6 +28,10 @@ type terminalBattle struct {
 	view               engine.PlayerView
 	menuMode           menuMode
 	hideOpponentHealth bool
+	loggedTurn         uint64
+	loggedEventTurn    uint64
+	loggedEventCount   int
+	continuingPivotLog bool
 	stopClock          chan struct{}
 	log                []string
 }
@@ -98,13 +102,15 @@ func (game *terminalBattle) refresh() {
 		return
 	}
 
-	if phase == engine.PhaseAwaitingReplacements {
+	if phase == engine.PhaseAwaitingPivot {
+		game.choices.SetTitle(fmt.Sprintf(" Turn %d - U-turn replacement ", view.Turn))
+	} else if phase == engine.PhaseAwaitingReplacements {
 		game.choices.SetTitle(fmt.Sprintf(" Turn %d · Forced replacement ", view.Turn))
 	} else {
 		game.choices.SetTitle(fmt.Sprintf(" Turn %d · Choose an action ", view.Turn))
 	}
 
-	if phase == engine.PhaseAwaitingActions || phase == engine.PhaseAwaitingReplacements {
+	if phase == engine.PhaseAwaitingActions || phase == engine.PhaseAwaitingReplacements || phase == engine.PhaseAwaitingPivot {
 		var aiView engine.PlayerView
 		if aiView, err = game.battle.ViewFor(aiID); err != nil {
 			game.appendLog(err.Error())
@@ -113,10 +119,15 @@ func (game *terminalBattle) refresh() {
 
 		for _, request := range aiView.Requests {
 			var (
-				action   engine.Action = chooseAIAction(request)
+				action   engine.Action
 				allReady bool
 				err      error
 			)
+			if phase == engine.PhaseAwaitingPivot {
+				action = chooseAIReplacementAction(request)
+			} else {
+				action = chooseAIAction(request)
+			}
 
 			if allReady, err = game.battle.SubmitAction(engine.ActionResponse{RequestID: request.RequestID, PlayerID: aiID, Action: action}); err != nil {
 				game.appendLog(err.Error())
@@ -134,7 +145,9 @@ func (game *terminalBattle) refresh() {
 	for _, request := range game.requests {
 		if request.PlayerID == playerID {
 			game.request = request
-			if request.Active.HP <= 0 {
+			if phase == engine.PhaseAwaitingPivot {
+				game.showPivotOptions()
+			} else if request.Active.HP <= 0 {
 				game.showReplacementOptions()
 			} else {
 				game.showActionOptions()
@@ -182,8 +195,10 @@ func (game *terminalBattle) resolveCompletedWindow() {
 		return
 	}
 
-	for _, event := range view.Events {
-		game.appendLog(formatEvent(view, event))
+	game.appendBattleEvents(view)
+	if view.Phase == engine.PhaseAwaitingPivot {
+		game.refresh()
+		return
 	}
 
 	for _, participant := range []string{playerID, aiID} {
@@ -195,6 +210,24 @@ func (game *terminalBattle) resolveCompletedWindow() {
 
 	game.logOutcome(view)
 	game.refresh()
+}
+
+// appendBattleEvents logs only events that have not appeared in an earlier pivot pause.
+func (game *terminalBattle) appendBattleEvents(view engine.PlayerView) {
+	if !game.continuingPivotLog || game.loggedEventTurn != view.Turn {
+		game.loggedEventTurn = view.Turn
+		game.loggedEventCount = 0
+	}
+	game.appendTurnSeparator(view.Turn)
+	for index := game.loggedEventCount; index < len(view.Events); index++ {
+		if view.Events[index].Kind == engine.EventTimeout {
+			game.appendLog("A player timed out.")
+		} else {
+			game.appendLog(formatEvent(view, view.Events[index]))
+		}
+	}
+	game.loggedEventCount = len(view.Events)
+	game.continuingPivotLog = view.Phase == engine.PhaseAwaitingPivot
 }
 
 // logOutcome appends the terminal result when a side wins or the battle draws.
@@ -214,4 +247,14 @@ func (game *terminalBattle) appendLog(line string) {
 	if len(game.log) > 80 {
 		game.log = append([]string(nil), game.log[len(game.log)-80:]...)
 	}
+}
+
+// appendTurnSeparator marks the first log entry for each completed turn.
+func (game *terminalBattle) appendTurnSeparator(turn uint64) {
+	if game.loggedTurn == turn {
+		return
+	}
+
+	game.appendLog(fmt.Sprintf("────── Turn %d ──────", turn))
+	game.loggedTurn = turn
 }

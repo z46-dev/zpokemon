@@ -14,6 +14,10 @@ func (resolver *Resolver) applyMajorStatus(target *engine.Pokemon, targetRef eng
 		return
 	}
 
+	if status == moves.StatusSleep && target.Volatile.UproarTurns > 0 {
+		return
+	}
+
 	if status == moves.StatusSleep {
 		var sleepRoll int
 		if sleepRoll, err = resolver.randomIntn(3); err != nil {

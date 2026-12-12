@@ -32,7 +32,7 @@ func (battle *Battle) resultSnapshot() (result *TurnResult) {
 // currentUpdate builds the structured view returned after deadline changes.
 func (battle *Battle) currentUpdate() (update Update) {
 	update.Phase = battle.phase
-	if battle.phase == PhaseAwaitingActions || battle.phase == PhaseAwaitingReplacements {
+	if battle.phase == PhaseAwaitingActions || battle.phase == PhaseAwaitingReplacements || battle.phase == PhaseAwaitingPivot {
 		update.Requests = cloneRequests(battle.requests)
 	}
 
@@ -94,6 +94,7 @@ func clonePokemon(pokemon []Pokemon) (copyOfPokemon []Pokemon) {
 	for index, species := range pokemon {
 		copyOfPokemon[index] = species
 		copyOfPokemon[index].Moves = append([]*moves.Move(nil), species.Moves...)
+		copyOfPokemon[index].OutOfPP = append([]*moves.Move(nil), species.OutOfPP...)
 	}
 
 	return
@@ -114,9 +115,18 @@ func cloneAction(action Action) (copyOfAction Action) {
 // clonePlayerAction copies the action and its optional target.
 func clonePlayerAction(action PlayerAction) (copyOfAction PlayerAction) {
 	copyOfAction = PlayerAction{
-		RequestID: action.RequestID, PlayerID: action.PlayerID, Actor: action.Actor, Action: cloneAction(action.Action),
+		RequestID: action.RequestID, PlayerID: action.PlayerID, Actor: action.Actor, ActorGender: action.ActorGender, Action: cloneAction(action.Action),
 	}
 
+	return
+}
+
+// clonePlayerActions copies each action and its optional target value.
+func clonePlayerActions(actions []PlayerAction) (copies []PlayerAction) {
+	copies = make([]PlayerAction, len(actions))
+	for index, action := range actions {
+		copies[index] = clonePlayerAction(action)
+	}
 	return
 }
 

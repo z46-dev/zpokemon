@@ -32,12 +32,24 @@ func applySwitches(state *engine.StateSnapshot, actions []engine.PlayerAction, s
 		if outgoing, err = activePokemon(state, action.Actor); err != nil {
 			return
 		}
+
 		if outgoing.HP > 0 && outgoing.PartialTrapTurns > 0 {
 			err = fmt.Errorf("acting Pokémon is trapped and cannot switch")
 			return
 		}
+
 		if outgoing.HP > 0 && outgoing.Ingrained {
 			err = fmt.Errorf("acting Pokémon is rooted and cannot switch")
+			return
+		}
+
+		if outgoing.HP > 0 && outgoing.Volatile.OctolockSource != (engine.PokemonTarget{}) {
+			err = fmt.Errorf("acting PokÃ©mon is trapped by Octolock and cannot switch")
+			return
+		}
+
+		if outgoing.HP > 0 && outgoing.Volatile.NoRetreat {
+			err = fmt.Errorf("acting Pokémon used No Retreat and cannot switch")
 			return
 		}
 
@@ -106,6 +118,7 @@ func applySwitches(state *engine.StateSnapshot, actions []engine.PlayerAction, s
 		outgoing.DisabledMove = nil
 		outgoing.LastMove = nil
 		outgoing.Tormented = false
+		outgoing.Volatile = engine.VolatileState{}
 		player.ActiveIndices[activeSlot] = action.Action.SwitchTo
 		switchedOut[action.Actor] = incoming
 

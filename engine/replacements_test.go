@@ -117,6 +117,70 @@ func TestKnockoutReplacementDoesNotConsumeRegularTurn(t *testing.T) {
 	assert.Equal(t, ActionUseMove, resolvedActions[1].Action.Kind)
 }
 
+// TestForcedReplacementDoesNotTickStatusBeforeTheTurn verifies replacements do not advance residual effects.
+func TestForcedReplacementDoesNotTickStatusBeforeTheTurn(t *testing.T) {
+	var (
+		turnResolver TurnResolver = replacementTestResolver{}
+		battle       *Battle
+		err          error
+	)
+	battle, err = NewBattle(Config{
+		Regulation: regulation.Champions(),
+		Resolver:   turnResolver,
+		Players: []PlayerConfig{
+			{ID: "p1", Team: []PokemonConfig{{Species: species.ByID.Bulbasaur, Moves: []*moves.Move{moves.ByID.Tackle}, Level: 50}}},
+			{ID: "p2", Team: []PokemonConfig{
+				{Species: species.ByID.Squirtle, Moves: []*moves.Move{moves.ByID.Tackle}, Level: 50},
+				{Species: species.ByID.Wartortle, Moves: []*moves.Move{moves.ByID.Tackle}, Level: 50},
+			}},
+		},
+	})
+	if !assert.NoError(t, err) {
+		return
+	}
+
+	battle.mutex.Lock()
+	battle.state.Players[1].Team[0].HP = 0
+	battle.state.Players[1].Team[1].Status = moves.StatusBurn
+	battle.state.Players[1].Team[1].HP = 100
+	battle.state.Players[1].Team[1].MaxHP = 160
+	battle.mutex.Unlock()
+	if !assert.True(t, battle.startReplacementWindow(battle.clock.Now())) {
+		return
+	}
+
+	var request ActionRequest = battle.requestsSnapshot()[0]
+	submitTestAction(t, battle, request, Action{Kind: ActionSwitch, SwitchTo: 1})
+	var result TurnResult
+	result, err = battle.resolveTurn()
+	if !assert.NoError(t, err) {
+		return
+	}
+
+	var state StateSnapshot
+	state, _, _ = battle.snapshot()
+	assert.Equal(t, 100, state.Players[1].Team[1].HP)
+	assert.Len(t, result.Events, 1)
+}
+
+type replacementTestResolver struct{}
+
+func (replacementTestResolver) Resolve(state StateSnapshot, actions []PlayerAction) (resolution Resolution, err error) {
+	resolution.State = state
+	return
+}
+
+func (replacementTestResolver) ResolveReplacements(state StateSnapshot, actions []PlayerAction) (resolution Resolution, err error) {
+	resolution.State = state
+	for _, action := range actions {
+		if action.Action.Kind == ActionSwitch {
+			resolution.State.Players[1].ActiveIndices[0] = action.Action.SwitchTo
+			resolution.Events = append(resolution.Events, Event{Kind: EventPokemonSwitched})
+		}
+	}
+	return
+}
+
 // submitTestAction submits one request response and fails the test on validation errors.
 func submitTestAction(t *testing.T, battle *Battle, request ActionRequest, action Action) {
 	t.Helper()

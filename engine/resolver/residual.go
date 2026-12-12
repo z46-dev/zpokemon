@@ -16,6 +16,11 @@ func applyResidualDamage(state *engine.StateSnapshot, events *[]engine.Event) {
 				continue
 			}
 
+			applyAdditionalResidual(state, pokemon, engine.PokemonTarget{SideID: player.SideID, PlayerID: player.ID, TeamIndex: teamIndex}, events)
+			if pokemon.HP <= 0 {
+				continue
+			}
+
 			var residual int
 			switch pokemon.Status {
 			case moves.StatusBurn:

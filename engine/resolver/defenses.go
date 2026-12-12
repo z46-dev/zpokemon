@@ -21,7 +21,7 @@ func healPokemon(pokemon *engine.Pokemon, ratio moves.EffectRatio) (healed int) 
 
 // healPokemonAmount restores an exact amount without exceeding maximum HP.
 func healPokemonAmount(pokemon *engine.Pokemon, amount int) (healed int) {
-	if amount <= 0 || pokemon.HP >= pokemon.MaxHP {
+	if amount <= 0 || pokemon.HP >= pokemon.MaxHP || pokemon.Volatile.HealBlockTurns > 0 {
 		return
 	}
 

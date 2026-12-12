@@ -9,7 +9,7 @@ import (
 )
 
 // resolveMove handles one ordered action against all targets selected by its move.
-func (resolver *Resolver) resolveMove(state *engine.StateSnapshot, action engine.PlayerAction, events *[]engine.Event) (err error) {
+func (resolver *Resolver) resolveMove(state *engine.StateSnapshot, action engine.PlayerAction, events *[]engine.Event) (pivot bool, err error) {
 	var actor *engine.Pokemon
 	if actor, err = activePokemon(state, action.Actor); err != nil {
 		return
@@ -25,12 +25,37 @@ func (resolver *Resolver) resolveMove(state *engine.StateSnapshot, action engine
 		return
 	}
 
+	action.ActorGender = actor.Gender
 	if !moveAllowedByVolatiles(actor, action.Action.Move) {
 		*events = append(*events, eventFor(engine.EventMoveFailed, action, nil, 0))
 		return
 	}
 
+	if blockedByImprison(*state, action.Actor.SideID, action.Action.Move) {
+		*events = append(*events, eventFor(engine.EventMoveFailed, action, nil, 0))
+		return
+	}
+
 	actor.LastMove = action.Action.Move
+	if actor.Volatile.Electrified {
+		var electrifiedMove moves.Move = *action.Action.Move
+		electrifiedMove.Type = types.Electric
+		action.Action.Move = &electrifiedMove
+		actor.Volatile.Electrified = false
+		actor.Volatile.ElectrifyTurns = 0
+		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Target: &action.Actor, Volatile: moves.VolatileElectrify})
+	}
+
+	if actor.Volatile.DestinyBond {
+		actor.Volatile.DestinyBond = false
+		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Target: &action.Actor, Volatile: moves.VolatileDestinybond})
+	}
+
+	if actor.Volatile.Grudge {
+		actor.Volatile.Grudge = false
+		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Target: &action.Actor, Volatile: moves.VolatileGrudge})
+	}
+
 	var canAct bool
 	if canAct, err = resolver.canAct(actor, action, events); err != nil {
 		return
@@ -40,11 +65,58 @@ func (resolver *Resolver) resolveMove(state *engine.StateSnapshot, action engine
 		return
 	}
 
+	if actor.Volatile.Powdered && action.Action.Move.Type == types.Fire {
+		var damage int = min(max(1, actor.MaxHP/4), actor.HP)
+		actor.HP -= damage
+		actor.Volatile.Powdered = false
+		actor.Volatile.PowderTurns = 0
+		*events = append(*events, engine.Event{Kind: engine.EventResidualDamage, Actor: action.Actor, Target: &action.Actor, Amount: damage, Volatile: moves.VolatilePowder})
+		*events = append(*events, eventFor(engine.EventMoveFailed, action, nil, 0))
+		if actor.HP == 0 {
+			*events = append(*events, engine.Event{Kind: engine.EventPokemonFainted, Actor: action.Actor, Target: &action.Actor})
+		}
+
+		return
+	}
+
+	var bideHandled bool
+	if bideHandled, err = resolveBide(state, actor, action, events); err != nil || bideHandled {
+		return
+	}
+
+	if action.Action.Move == moves.ByID.Spitup && actor.Volatile.Stockpile == 0 {
+		*events = append(*events, eventFor(engine.EventMoveFailed, action, nil, 0))
+		return
+	}
+
 	if err = validateMoveEffects(action.Action.Move); err != nil {
 		return
 	}
 
 	var move *moves.Move = action.Action.Move
+	if move == moves.ByID.Rollout || move == moves.ByID.Iceball {
+		if actor.Volatile.LockedMove == nil {
+			actor.Volatile.LockedMove = move
+			actor.Volatile.LockedTurns = 5
+			actor.Volatile.LockedMoveUses = 1
+		} else if actor.Volatile.LockedMove == move && actor.Volatile.LockedMoveUses < 5 {
+			actor.Volatile.LockedMoveUses++
+		}
+	}
+
+	if move.Category == moves.CategoryStatus && move.Flags.Has(moves.FlagSnatch) {
+		if snatcher, exists := findSnatcher(*state, action.Actor.SideID); exists {
+			action.Actor = snatcher
+			action.PlayerID = snatcher.PlayerID
+			if actor, err = activePokemon(state, snatcher); err != nil {
+				return
+			}
+			action.ActorGender = actor.Gender
+			actor.Volatile.Snatching = false
+			actor.LastMove = move
+		}
+	}
+
 	if move.Category == moves.CategoryStatus {
 		//
 	} else if move.BasePower <= 0 || (move.Category != moves.CategoryPhysical && move.Category != moves.CategorySpecial) {
@@ -61,6 +133,7 @@ func (resolver *Resolver) resolveMove(state *engine.StateSnapshot, action engine
 		*events = append(*events, eventFor(engine.EventMoveFailed, action, nil, 0))
 		return
 	}
+	var eventStart int = len(*events)
 
 	for _, target := range targets {
 		var defender *engine.Pokemon
@@ -75,6 +148,21 @@ func (resolver *Resolver) resolveMove(state *engine.StateSnapshot, action engine
 		if defender.Species == nil {
 			err = fmt.Errorf("target Pokémon has no species")
 			return
+		}
+
+		if move.Category == moves.CategoryStatus && target != action.Actor && defender.Volatile.MagicCoat && move.Flags.Has(moves.FlagReflectable) {
+			defender.Volatile.MagicCoat = false
+			var reflectedAction engine.PlayerAction = action
+			reflectedAction.PlayerID = target.PlayerID
+			reflectedAction.Actor = target
+			reflectedAction.ActorGender = defender.Gender
+			reflectedAction.Action.Target = &action.Actor
+			if err = resolver.applyStatusMove(state, reflectedAction, action.Actor, events); err != nil {
+				return
+			}
+
+			*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: target, Target: &target, Volatile: moves.VolatileMagiccoat})
+			continue
 		}
 
 		if defender.Protecting && target != action.Actor && move.Flags.Has(moves.FlagProtect) {
@@ -97,16 +185,11 @@ func (resolver *Resolver) resolveMove(state *engine.StateSnapshot, action engine
 		}
 
 		if move.Category == moves.CategoryStatus {
-			if move.Target == moves.TargetNormal || move.Target == moves.TargetAllAdjacentFoes || move.Target == moves.TargetSelf {
-				if err = resolver.applyStatusMove(state, action, target, events); err != nil {
-					return
-				}
-
-				continue
+			if err = resolver.applyStatusMove(state, action, target, events); err != nil {
+				return
 			}
 
-			err = fmt.Errorf("resolver does not support status target mode %q", move.Target)
-			return
+			continue
 		}
 
 		if move.Target != moves.TargetNormal && move.Target != moves.TargetAllAdjacentFoes {
@@ -117,6 +200,14 @@ func (resolver *Resolver) resolveMove(state *engine.StateSnapshot, action engine
 		if err = resolver.applyDamagingMove(actor, defender, action, target, events); err != nil {
 			return
 		}
+	}
+
+	if move == moves.ByID.Spitup {
+		actor.Volatile.Stockpile = 0
+	}
+	if move == moves.ByID.Uturn && moveUsedSince(*events, eventStart, action.Actor, move) && canPivot(*state, action.Actor) {
+		pivot = true
+		return
 	}
 
 	if move.Type == types.Electric && move.Category != moves.CategoryStatus {

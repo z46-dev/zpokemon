@@ -7,7 +7,7 @@ func (battle *Battle) requestsSnapshot() (requests []ActionRequest) {
 	battle.mutex.Lock()
 	defer battle.mutex.Unlock()
 
-	if battle.phase == PhaseAwaitingActions || battle.phase == PhaseAwaitingReplacements {
+	if battle.phase == PhaseAwaitingActions || battle.phase == PhaseAwaitingReplacements || battle.phase == PhaseAwaitingPivot {
 		requests = cloneRequests(battle.requests)
 	}
 
@@ -19,7 +19,7 @@ func (battle *Battle) SubmitAction(response ActionResponse) (allReady bool, err 
 	battle.mutex.Lock()
 	defer battle.mutex.Unlock()
 
-	if battle.phase != PhaseAwaitingActions && battle.phase != PhaseAwaitingReplacements {
+	if battle.phase != PhaseAwaitingActions && battle.phase != PhaseAwaitingReplacements && battle.phase != PhaseAwaitingPivot {
 		err = fmt.Errorf("battle is not accepting actions")
 		return
 	}
@@ -39,6 +39,10 @@ func (battle *Battle) SubmitAction(response ActionResponse) (allReady bool, err 
 
 	if request == nil {
 		err = fmt.Errorf("action response does not match a current request")
+		return
+	}
+	if battle.phase == PhaseAwaitingPivot && response.Action.Kind != ActionSwitch {
+		err = fmt.Errorf("a pivoting PokÃ©mon must choose a replacement")
 		return
 	}
 
@@ -132,6 +136,15 @@ func (battle *Battle) validateAction(actor PokemonTarget, action Action) (err er
 
 		if active.HP > 0 && active.Ingrained {
 			err = fmt.Errorf("acting Pokémon is rooted and cannot switch")
+			return
+		}
+		if active.HP > 0 && active.Volatile.OctolockSource != (PokemonTarget{}) {
+			err = fmt.Errorf("acting PokÃ©mon is trapped by Octolock and cannot switch")
+			return
+		}
+
+		if active.HP > 0 && active.Volatile.NoRetreat {
+			err = fmt.Errorf("acting Pokémon used No Retreat and cannot switch")
 			return
 		}
 

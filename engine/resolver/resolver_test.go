@@ -20,6 +20,10 @@ type failingRandom struct{}
 
 // Intn returns a fixed bounded value for deterministic resolver tests.
 func (random fixedRandom) Intn(limit int) (value int, err error) {
+	if limit == 24 {
+		value = 1
+		return
+	}
 	value = random.value % limit
 	return
 }

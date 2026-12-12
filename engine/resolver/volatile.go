@@ -42,6 +42,8 @@ func (resolver *Resolver) tickVolatileStatuses(state *engine.StateSnapshot, even
 				target  engine.PokemonTarget = engine.PokemonTarget{SideID: player.SideID, PlayerID: player.ID, TeamIndex: teamIndex}
 			)
 
+			tickAdditionalVolatiles(pokemon, target, events)
+
 			if pokemon.MagnetRiseTurns > 0 {
 				pokemon.MagnetRiseTurns--
 				if pokemon.MagnetRiseTurns == 0 {
@@ -109,6 +111,26 @@ func (resolver *Resolver) tickVolatileStatuses(state *engine.StateSnapshot, even
 // canAct applies major-status restrictions before a combatant executes its move.
 func (resolver *Resolver) canAct(pokemon *engine.Pokemon, action engine.PlayerAction, events *[]engine.Event) (canAct bool, err error) {
 	canAct = true
+	if pokemon.Volatile.MustRecharge {
+		pokemon.Volatile.MustRecharge = false
+		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Volatile: moves.VolatileMustrecharge})
+		*events = append(*events, engine.Event{Kind: engine.EventMoveFailed, Actor: action.Actor, Move: action.Action.Move})
+		canAct = false
+		return
+	}
+
+	if pokemon.Volatile.Attracted {
+		var attractionRoll int
+		if attractionRoll, err = resolver.randomIntn(2); err != nil {
+			return
+		}
+
+		if attractionRoll == 0 {
+			*events = append(*events, engine.Event{Kind: engine.EventMoveFailed, Actor: action.Actor, Move: action.Action.Move, Volatile: moves.VolatileAttract})
+			canAct = false
+			return
+		}
+	}
 
 	var wasFlinched bool
 	switch pokemon.Status {
@@ -177,6 +199,7 @@ func (resolver *Resolver) canAct(pokemon *engine.Pokemon, action engine.PlayerAc
 		*events = append(*events, event)
 	}
 
+	pokemon.Volatile.GlaiveRush = false
 	return
 }
 

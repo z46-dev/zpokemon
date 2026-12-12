@@ -20,6 +20,16 @@ type (
 	TurnResolverFunc func(state StateSnapshot, actions []PlayerAction) (resolution Resolution, err error)
 )
 
+// TurnResumer continues a partially resolved turn after a mid-turn switch choice.
+type TurnResumer interface {
+	Resume(state StateSnapshot, switchAction PlayerAction, actions []PlayerAction) (resolution Resolution, err error)
+}
+
+// ReplacementResolver applies mandatory switches without advancing the turn's effects.
+type ReplacementResolver interface {
+	ResolveReplacements(state StateSnapshot, actions []PlayerAction) (resolution Resolution, err error)
+}
+
 // Now returns the current wall-clock time.
 func (systemClock) Now() (now time.Time) {
 	now = time.Now()

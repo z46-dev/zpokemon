@@ -45,19 +45,83 @@ func (resolver *Resolver) Resolve(state engine.StateSnapshot, actions []engine.P
 		return
 	}
 
-	for _, entry := range ordered {
-		if err = resolver.resolveMove(&resolution.State, entry.action, &resolution.Events); err != nil {
+	var moveActionsOrdered []engine.PlayerAction = make([]engine.PlayerAction, len(ordered))
+	for index, entry := range ordered {
+		moveActionsOrdered[index] = entry.action
+	}
+	if resolution.PendingPivot, resolution.RemainingActions, err = resolver.resolveRemaining(&resolution.State, moveActionsOrdered, &resolution.Events); err != nil {
+		return
+	}
+	if resolution.PendingPivot == nil {
+		if err = resolver.finishTurn(&resolution); err != nil {
 			return
 		}
 	}
 
+	return
+}
+
+// Resume applies a pivot switch choice, then continues the ordered actions left in the turn.
+func (resolver *Resolver) Resume(state engine.StateSnapshot, switchAction engine.PlayerAction, actions []engine.PlayerAction) (resolution engine.Resolution, err error) {
+	resolution.State = state
+	var switchedOut map[engine.PokemonTarget]engine.PokemonTarget = make(map[engine.PokemonTarget]engine.PokemonTarget, 1)
+	if err = applySwitches(&resolution.State, []engine.PlayerAction{switchAction}, switchedOut, &resolution.Events); err != nil {
+		return
+	}
+	for index := range actions {
+		if actions[index].Action.Target != nil {
+			if replacement, wasSwitched := switchedOut[*actions[index].Action.Target]; wasSwitched {
+				actions[index].Action.Target = &replacement
+			}
+		}
+	}
+	if resolution.PendingPivot, resolution.RemainingActions, err = resolver.resolveRemaining(&resolution.State, actions, &resolution.Events); err != nil {
+		return
+	}
+	if resolution.PendingPivot == nil {
+		if err = resolver.finishTurn(&resolution); err != nil {
+			return
+		}
+	}
+
+	return
+}
+
+// ResolveReplacements applies forced switches without processing a battle turn.
+func (resolver *Resolver) ResolveReplacements(state engine.StateSnapshot, actions []engine.PlayerAction) (resolution engine.Resolution, err error) {
+	resolution.State = state
+	if err = applySwitches(&resolution.State, actions, make(map[engine.PokemonTarget]engine.PokemonTarget), &resolution.Events); err != nil {
+		return
+	}
+
+	return
+}
+
+// resolveRemaining processes actions in their established turn order until completion or another pivot.
+func (resolver *Resolver) resolveRemaining(state *engine.StateSnapshot, actions []engine.PlayerAction, events *[]engine.Event) (pendingPivot *engine.PokemonTarget, remaining []engine.PlayerAction, err error) {
+	for index, action := range actions {
+		var pivot bool
+		if pivot, err = resolver.resolveMove(state, action, events); err != nil {
+			return
+		}
+		if pivot {
+			var actor engine.PokemonTarget = action.Actor
+			pendingPivot = &actor
+			remaining = append(remaining, actions[index+1:]...)
+			return
+		}
+	}
+	return
+}
+
+// finishTurn clears one-turn conditions, resolves residual effects, and determines the winner.
+func (resolver *Resolver) finishTurn(resolution *engine.Resolution) (err error) {
 	clearFlinch(&resolution.State)
 	applyResidualDamage(&resolution.State, &resolution.Events)
 	if err = resolver.tickVolatileStatuses(&resolution.State, &resolution.Events); err != nil {
 		return
 	}
-
-	resolver.setWinner(&resolution)
+	resolver.setWinner(resolution)
 	return
 }
 

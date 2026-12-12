@@ -47,13 +47,7 @@ func (game *terminalBattle) handleClockTick() {
 	}
 
 	if view.Phase == engine.PhaseAwaitingPresentation {
-		for _, event := range view.Events {
-			if event.Kind == engine.EventTimeout {
-				game.appendLog("A player timed out.")
-			} else {
-				game.appendLog(formatEvent(view, event))
-			}
-		}
+		game.appendBattleEvents(view)
 
 		game.logOutcome(view)
 		for _, participant := range []string{playerID, aiID} {
@@ -81,7 +75,7 @@ func (game *terminalBattle) updateTimerText() {
 	phase = view.Phase
 
 	var requests []engine.ActionRequest = view.Requests
-	if (phase == engine.PhaseAwaitingActions || phase == engine.PhaseAwaitingReplacements) && len(requests) > 0 {
+	if (phase == engine.PhaseAwaitingActions || phase == engine.PhaseAwaitingReplacements || phase == engine.PhaseAwaitingPivot) && len(requests) > 0 {
 		var (
 			remaining time.Duration = time.Until(requests[0].Deadline)
 			seconds   int
@@ -91,9 +85,9 @@ func (game *terminalBattle) updateTimerText() {
 			seconds = int((remaining + time.Second - 1) / time.Second)
 		}
 
-		text = fmt.Sprintf("Action timer: %02ds", seconds)
+		text = fmt.Sprintf("Turn %d   ·   Action timer: %02ds", view.Turn, seconds)
 	} else {
-		text = "Action timer: --"
+		text = fmt.Sprintf("Turn %d   ·   Action timer: --", view.Turn)
 	}
 
 	if game.hideOpponentHealth {

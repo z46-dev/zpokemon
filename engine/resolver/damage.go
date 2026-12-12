@@ -10,7 +10,7 @@ import (
 )
 
 // damage calculates standard base damage, random variation, STAB, and type effectiveness.
-func (resolver *Resolver) damage(attacker, defender engine.Pokemon, move *moves.Move) (amount int, effectiveness float64, err error) {
+func (resolver *Resolver) damage(attacker, defender engine.Pokemon, move *moves.Move) (amount int, effectiveness float64, critical bool, err error) {
 	var attack, defense int
 	switch move.Category {
 	case moves.CategoryPhysical:
@@ -24,20 +24,55 @@ func (resolver *Resolver) damage(attacker, defender engine.Pokemon, move *moves.
 		return
 	}
 
+	if (attacker.Volatile.PowerTrick || attacker.Volatile.PowerShift) && move.Category == moves.CategoryPhysical {
+		attack = attacker.Stats.Defense
+	}
+
 	if attack <= 0 || defense <= 0 || attacker.Level == 0 {
 		err = fmt.Errorf("damage requires positive combat stats and level")
 		return
 	}
 
-	attack = modifiedStat(attack, moveAttackStage(attacker, move))
-	defense = modifiedStat(defense, moveDefenseStage(defender, move))
+	if critical, err = resolver.isCritical(attacker, move); err != nil {
+		return
+	}
+
+	var (
+		attackStage  int = moveAttackStage(attacker, move)
+		defenseStage int = moveDefenseStage(defender, move)
+	)
+
+	if critical {
+		attackStage = max(0, attackStage)
+		defenseStage = min(0, defenseStage)
+	}
+
+	attack = modifiedStat(attack, attackStage)
+	defense = modifiedStat(defense, defenseStage)
 	if attacker.Status == moves.StatusBurn && move.Category == moves.CategoryPhysical {
 		attack /= 2
 	}
 
 	var basePower int = move.BasePower
+	if move == moves.ByID.Spitup {
+		basePower *= int(attacker.Volatile.Stockpile)
+	}
+
 	if attacker.Charged && move.Type == types.Electric {
 		basePower *= 2
+	}
+
+	if attacker.Volatile.DefenseCurled && (move == moves.ByID.Rollout || move == moves.ByID.Iceball) {
+		basePower *= 2
+	}
+
+	if (move == moves.ByID.Rollout || move == moves.ByID.Iceball) && attacker.Volatile.LockedMoveUses > 1 {
+		basePower *= 1 << min(int(attacker.Volatile.LockedMoveUses-1), 4)
+	}
+
+	if attacker.Volatile.HelpingHand {
+		basePower = basePower * 3 / 2
+		attacker.Volatile.HelpingHand = false
 	}
 
 	var (
@@ -50,6 +85,9 @@ func (resolver *Resolver) damage(attacker, defender engine.Pokemon, move *moves.
 	}
 
 	base = base * (85 + variation) / 100
+	if critical {
+		base = base * 3 / 2
+	}
 
 	var sameType bool
 	for _, element := range attacker.Species.Types {
@@ -67,6 +105,18 @@ func (resolver *Resolver) damage(attacker, defender engine.Pokemon, move *moves.
 		effectiveness = 0
 	} else {
 		var defendingTypes []types.Type = defender.Species.Types
+		if defender.Volatile.Roosting {
+			defendingTypes = withoutType(defendingTypes, types.Flying)
+		}
+
+		if defender.Volatile.Foresight && (move.Type == types.Normal || move.Type == types.Fighting) {
+			defendingTypes = withoutType(defendingTypes, types.Ghost)
+		}
+
+		if defender.Volatile.MiracleEye && move.Type == types.Psychic {
+			defendingTypes = withoutType(defendingTypes, types.Dark)
+		}
+
 		if defender.Grounded {
 			defendingTypes = make([]types.Type, 0, len(defender.Species.Types))
 			for _, defendingType := range defender.Species.Types {
@@ -91,8 +141,62 @@ func (resolver *Resolver) damage(attacker, defender engine.Pokemon, move *moves.
 		return
 	}
 
+	if defender.Volatile.GlaiveRush {
+		effectiveness *= 2
+	}
+
 	base = max(int(math.Floor(float64(base)*effectiveness)), 1)
 	amount = base
+	return
+}
+
+// isCritical rolls critical-hit odds from the move and active critical-stage effects.
+func (resolver *Resolver) isCritical(attacker engine.Pokemon, move *moves.Move) (critical bool, err error) {
+	var stage int = max(0, move.CritRatio-1)
+	if attacker.Volatile.FocusEnergy {
+		stage += 2
+	}
+
+	if attacker.Volatile.DragonCheer {
+		stage++
+		if speciesHasType(&attacker, types.Dragon) {
+			stage++
+		}
+	}
+
+	if attacker.Volatile.LaserFocus || stage >= 3 {
+		critical = true
+		return
+	}
+
+	var denominator int
+	switch stage {
+	case 0:
+		denominator = 24
+	case 1:
+		denominator = 8
+	case 2:
+		denominator = 2
+	}
+
+	var roll int
+	if roll, err = resolver.randomIntn(denominator); err != nil {
+		return
+	}
+
+	critical = roll == 0
+	return
+}
+
+// withoutType returns a compact copy of a type list without one temporary immunity type.
+func withoutType(elements []types.Type, removed types.Type) (remaining []types.Type) {
+	remaining = make([]types.Type, 0, len(elements))
+	for _, element := range elements {
+		if element != removed {
+			remaining = append(remaining, element)
+		}
+	}
+
 	return
 }
 
@@ -100,6 +204,9 @@ func (resolver *Resolver) damage(attacker, defender engine.Pokemon, move *moves.
 func moveAttackStage(attacker engine.Pokemon, move *moves.Move) (stage int) {
 	if move.Category == moves.CategoryPhysical {
 		stage = attacker.Stages.Attack
+		if attacker.Volatile.PowerTrick || attacker.Volatile.PowerShift {
+			stage = attacker.Stages.Defense
+		}
 	} else {
 		stage = attacker.Stages.SpecialAttack
 	}

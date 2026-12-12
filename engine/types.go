@@ -24,10 +24,13 @@ type EventKind string
 
 // Pokemon stores one combatant's configured battle data and current HP.
 type Pokemon struct {
-	Species *species.Species
-	Moves   []*moves.Move
-	Ability *abilities.Ability
-	Item    *items.Item
+	Species  *species.Species
+	Moves    []*moves.Move
+	Ability  *abilities.Ability
+	Item     *items.Item
+	Gender   Gender
+	Volatile VolatileState
+	OutOfPP  []*moves.Move
 	// Level is the effective battle level; Champions battles normalize it to 50.
 	Level  uint8
 	Nature *natures.Nature
@@ -82,6 +85,7 @@ type PokemonConfig struct {
 	Moves   []*moves.Move
 	Ability *abilities.Ability
 	Item    *items.Item
+	Gender  Gender
 	// Level is the configured level; Champions battles normalize it to 50.
 	Level  uint8
 	Nature *natures.Nature
@@ -153,10 +157,11 @@ type ActionResponse struct {
 
 // PlayerAction pairs a validated choice with its acting Pokémon and participant.
 type PlayerAction struct {
-	RequestID uint64
-	PlayerID  string
-	Actor     PokemonTarget
-	Action    Action
+	RequestID   uint64
+	PlayerID    string
+	Actor       PokemonTarget
+	ActorGender Gender
+	Action      Action
 }
 
 // Event carries a typed outcome that clients can present or tests can inspect.
@@ -169,6 +174,7 @@ type Event struct {
 	Target         *PokemonTarget
 	Amount         int
 	HitCount       int
+	Critical       bool
 	Status         moves.Status
 	Volatile       moves.VolatileStatus
 	VolatileActive bool
@@ -177,8 +183,10 @@ type Event struct {
 
 // Resolution is the complete state and event output of resolving one turn.
 type Resolution struct {
-	State  StateSnapshot
-	Events []Event
+	State            StateSnapshot
+	Events           []Event
+	PendingPivot     *PokemonTarget
+	RemainingActions []PlayerAction
 	// WinnerSideID is the canonical winner for multi-participant sides.
 	WinnerSideID string
 	// WinnerID preserves the single-participant winner identifier for convenience.
@@ -254,11 +262,15 @@ type Battle struct {
 	resolutionInFlight    bool
 	replacementInProgress bool
 	forfeitedSides        map[string]bool
+	continuationActions   []PlayerAction
+	pivotActor            *PokemonTarget
+	turnEvents            []Event
 }
 
 const (
 	PhaseAwaitingActions      Phase      = "awaiting-actions"
 	PhaseAwaitingReplacements Phase      = "awaiting-replacements"
+	PhaseAwaitingPivot        Phase      = "awaiting-pivot"
 	PhaseResolving            Phase      = "resolving"
 	PhaseAwaitingPresentation Phase      = "awaiting-presentation"
 	PhaseFinished             Phase      = "finished"

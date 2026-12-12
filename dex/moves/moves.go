@@ -87,6 +87,7 @@ type (
 		AlwaysHits    bool            `json:"alwaysHits,omitempty"`
 		PP            int             `json:"pp"`
 		Priority      int             `json:"priority"`
+		CritRatio     int             `json:"critRatio,omitempty"`
 		Target        Target          `json:"target"`
 		Flags         Flags           `json:"flags"`
 		Effects       MoveEffects     `json:"effects,omitempty"`

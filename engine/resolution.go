@@ -14,24 +14,53 @@ func (battle *Battle) resolveTurn() (result TurnResult, err error) {
 	battle.resolutionInFlight = true
 
 	var (
-		turn    uint64        = battle.state.Turn
-		state   StateSnapshot = cloneState(battle.state)
-		actions []PlayerAction
+		turn         uint64        = battle.state.Turn
+		state        StateSnapshot = cloneState(battle.state)
+		actions      []PlayerAction
+		switchAction PlayerAction
+		continuing   bool = battle.pivotActor != nil
+		replacements bool = battle.replacementInProgress
+		resolution   Resolution
 	)
 
-	for _, request := range battle.requests {
-		for _, action := range battle.actions {
-			if action.RequestID == request.RequestID {
-				actions = append(actions, clonePlayerAction(action))
-				break
+	if continuing {
+		if len(battle.actions) != 1 {
+			battle.resolutionInFlight = false
+			battle.mutex.Unlock()
+			err = fmt.Errorf("pivot resolution requires one replacement action")
+			return
+		}
+		switchAction = clonePlayerAction(battle.actions[0])
+		actions = clonePlayerActions(battle.continuationActions)
+	} else {
+		for _, request := range battle.requests {
+			for _, action := range battle.actions {
+				if action.RequestID == request.RequestID {
+					actions = append(actions, clonePlayerAction(action))
+					break
+				}
 			}
 		}
 	}
 
 	battle.mutex.Unlock()
 
-	var resolution Resolution
-	if resolution, err = battle.resolver.Resolve(state, actions); err != nil {
+	if replacements {
+		if replacementResolver, supportsReplacements := battle.resolver.(ReplacementResolver); supportsReplacements {
+			resolution, err = replacementResolver.ResolveReplacements(state, actions)
+		} else {
+			resolution, err = battle.resolver.Resolve(state, actions)
+		}
+	} else if continuing {
+		if resumer, supportsResume := battle.resolver.(TurnResumer); supportsResume {
+			resolution, err = resumer.Resume(state, switchAction, actions)
+		} else {
+			err = fmt.Errorf("turn resolver cannot resume a pivoted turn")
+		}
+	} else {
+		resolution, err = battle.resolver.Resolve(state, actions)
+	}
+	if err != nil {
 		battle.mutex.Lock()
 		battle.resolutionInFlight = false
 		battle.mutex.Unlock()
@@ -57,18 +86,31 @@ func (battle *Battle) resolveTurn() (result TurnResult, err error) {
 
 	resolution.State.Turn = turn
 	battle.state = cloneState(resolution.State)
+	battle.turnEvents = append(battle.turnEvents, cloneEvents(resolution.Events)...)
+	if resolution.PendingPivot != nil {
+		if !battle.startPivotWindow(*resolution.PendingPivot, resolution.RemainingActions, battle.clock.Now()) {
+			err = fmt.Errorf("resolver requested a pivot without an available replacement")
+			return
+		}
+		result = TurnResult{Turn: turn, Events: cloneEvents(battle.turnEvents), Deadline: battle.deadline}
+		battle.result = &result
+		return
+	}
+
 	battle.phase = PhaseAwaitingPresentation
 	battle.deadline = battle.clock.Now().Add(battle.presentationTimeLimit)
 	battle.acknowledgements = make(map[string]bool, len(battle.activePlayerIDs()))
 	result = TurnResult{
 		Turn:         turn,
-		Events:       cloneEvents(resolution.Events),
+		Events:       cloneEvents(battle.turnEvents),
 		WinnerSideID: resolution.WinnerSideID,
 		WinnerID:     resolution.WinnerID,
 		Draw:         resolution.Draw,
 		Deadline:     battle.deadline,
 	}
 
+	battle.continuationActions = nil
+	battle.pivotActor = nil
 	battle.result = &result
 	return
 }

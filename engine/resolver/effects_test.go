@@ -18,10 +18,16 @@ type sequenceRandom struct {
 
 // Intn returns the next deterministic roll for a mechanic test.
 func (random *sequenceRandom) Intn(limit int) (value int, err error) {
+	if limit == 24 {
+		value = 1
+		return
+	}
+
 	if random.index < len(random.values) {
 		value = random.values[random.index] % limit
 		random.index++
 	}
+
 	return
 }
 

@@ -68,7 +68,7 @@ func (battle *Battle) advanceDeadlines() (update Update) {
 	}
 
 	switch battle.phase {
-	case PhaseAwaitingActions, PhaseAwaitingReplacements:
+	case PhaseAwaitingActions, PhaseAwaitingReplacements, PhaseAwaitingPivot:
 		battle.expireActions()
 	case PhaseAwaitingPresentation:
 		battle.advanceAfterPresentation()
@@ -137,6 +137,7 @@ func (battle *Battle) expireActions() {
 	if len(remainingSides) == 0 {
 		result.Draw = true
 	}
+	result.Events = append(cloneEvents(battle.turnEvents), result.Events...)
 
 	battle.phase = PhaseAwaitingPresentation
 	battle.deadline = battle.clock.Now().Add(battle.presentationTimeLimit)
@@ -156,6 +157,9 @@ func (battle *Battle) advanceAfterPresentation() {
 	battle.actions = nil
 	battle.result = nil
 	battle.acknowledgements = nil
+	battle.continuationActions = nil
+	battle.pivotActor = nil
+	battle.turnEvents = nil
 	if battle.replacementInProgress {
 		battle.replacementInProgress = false
 		battle.startActionWindow(battle.clock.Now())

@@ -28,6 +28,7 @@ type (
 		Name          string          `json:"name"`
 		PP            int             `json:"pp"`
 		Priority      int             `json:"priority"`
+		CritRatio     int             `json:"critRatio"`
 		Target        string          `json:"target"`
 		Type          string          `json:"type"`
 		Flags         map[string]int  `json:"flags"`

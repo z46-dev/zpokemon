@@ -5,6 +5,22 @@ import "github.com/z46-dev/zpokemon/dex/moves"
 // availableMoves returns moves that are not blocked by the combatant's volatile conditions.
 func availableMoves(pokemon Pokemon) (available []*moves.Move) {
 	for _, move := range pokemon.Moves {
+		if pokemon.Volatile.BideTurns > 0 && move != moves.ByID.Bide {
+			continue
+		}
+
+		var blocked bool
+		for _, depletedMove := range pokemon.OutOfPP {
+			if depletedMove == move {
+				blocked = true
+				break
+			}
+		}
+
+		if blocked {
+			continue
+		}
+
 		if pokemon.TauntTurns > 0 && move.Category == moves.CategoryStatus {
 			continue
 		}
@@ -18,6 +34,10 @@ func availableMoves(pokemon Pokemon) (available []*moves.Move) {
 		}
 
 		if pokemon.Tormented && pokemon.LastMove == move {
+			continue
+		}
+
+		if pokemon.Volatile.LockedMove != nil && pokemon.Volatile.LockedMove != move {
 			continue
 		}
 

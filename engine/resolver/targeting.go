@@ -14,6 +14,19 @@ func (resolver *Resolver) selectTargets(state engine.StateSnapshot, action engin
 		return
 	}
 
+	if move.Target == moves.TargetAdjacentAlly {
+		if action.Action.Target == nil || action.Action.Target.SideID != action.Actor.SideID {
+			err = fmt.Errorf("move needs an explicit ally target")
+			return
+		}
+
+		if _, err = activePokemon(&state, *action.Action.Target); err == nil {
+			targets = append(targets, *action.Action.Target)
+		}
+
+		return
+	}
+
 	if move.Target == moves.TargetAllAdjacentFoes {
 		for _, player := range state.Players {
 			if player.SideID == action.Actor.SideID || sideIsForfeited(state.Sides, player.SideID) {
@@ -36,15 +49,16 @@ func (resolver *Resolver) selectTargets(state engine.StateSnapshot, action engin
 
 	if action.Action.Target != nil {
 		var target engine.PokemonTarget = *action.Action.Target
+		if _, err = activePokemon(&state, target); err != nil {
+			return
+		}
+
 		if target.SideID == action.Actor.SideID {
 			err = fmt.Errorf("moves cannot target an ally with this target mode")
 			return
 		}
 
-		if _, err = activePokemon(&state, target); err != nil {
-			return
-		}
-
+		target = redirectSingleTarget(state, action.Actor.SideID, target)
 		targets = append(targets, target)
 		return
 	}
@@ -72,6 +86,70 @@ func (resolver *Resolver) selectTargets(state engine.StateSnapshot, action engin
 
 	if len(targets) != 1 {
 		err = fmt.Errorf("move needs an explicit target when %d opposing Pokémon are active", len(targets))
+	}
+
+	return
+}
+
+// redirectSingleTarget routes a single-target move to an active opposing redirection effect.
+func redirectSingleTarget(state engine.StateSnapshot, attackingSide string, original engine.PokemonTarget) (target engine.PokemonTarget) {
+	target = original
+	for _, player := range state.Players {
+		if player.SideID != original.SideID || player.SideID == attackingSide {
+			continue
+		}
+
+		for _, teamIndex := range player.ActiveIndices {
+			var pokemon engine.Pokemon = player.Team[teamIndex]
+			if pokemon.HP > 0 && (pokemon.Volatile.FollowMe || pokemon.Volatile.RagePowder || pokemon.Volatile.Spotlight) {
+				target = engine.PokemonTarget{SideID: player.SideID, PlayerID: player.ID, TeamIndex: teamIndex}
+				return
+			}
+		}
+	}
+
+	return
+}
+
+// findSnatcher locates an active opponent waiting to steal a snatchable status move.
+func findSnatcher(state engine.StateSnapshot, attackingSide string) (target engine.PokemonTarget, found bool) {
+	for _, player := range state.Players {
+		if player.SideID == attackingSide || sideIsForfeited(state.Sides, player.SideID) {
+			continue
+		}
+
+		for _, teamIndex := range player.ActiveIndices {
+			if player.Team[teamIndex].HP > 0 && player.Team[teamIndex].Volatile.Snatching {
+				target = engine.PokemonTarget{SideID: player.SideID, PlayerID: player.ID, TeamIndex: teamIndex}
+				found = true
+				return
+			}
+		}
+	}
+
+	return
+}
+
+// blockedByImprison reports whether an active opponent has Imprisoned the selected move.
+func blockedByImprison(state engine.StateSnapshot, attackingSide string, move *moves.Move) (blocked bool) {
+	for _, player := range state.Players {
+		if player.SideID == attackingSide || sideIsForfeited(state.Sides, player.SideID) {
+			continue
+		}
+
+		for _, teamIndex := range player.ActiveIndices {
+			var imprisoned engine.Pokemon = player.Team[teamIndex]
+			if imprisoned.HP <= 0 || !imprisoned.Volatile.Imprison {
+				continue
+			}
+
+			for _, knownMove := range imprisoned.Moves {
+				if knownMove == move {
+					blocked = true
+					return
+				}
+			}
+		}
 	}
 
 	return
