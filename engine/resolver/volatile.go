@@ -90,7 +90,9 @@ func (resolver *Resolver) tickVolatileStatuses(state *engine.StateSnapshot, even
 						}
 
 						pokemon.Status = moves.StatusSleep
-						pokemon.SleepTurns = uint8(sleepRoll + 1)
+						if pokemon.SleepTurns, err = durationForRoll(sleepRoll, 1, 2, 3); err != nil {
+							return
+						}
 						*events = append(*events, engine.Event{Kind: engine.EventStatusChanged, Actor: pokemon.YawnSource, Target: &target, Move: pokemon.YawnMove, Status: moves.StatusSleep})
 					}
 

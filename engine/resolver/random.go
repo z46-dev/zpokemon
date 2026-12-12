@@ -87,5 +87,22 @@ func (resolver *Resolver) randomIntn(limit int) (value int, err error) {
 	resolver.mutex.Lock()
 	value, err = resolver.randomSource.Intn(limit)
 	resolver.mutex.Unlock()
+	if err != nil {
+		return
+	}
+	if value < 0 || value >= limit {
+		err = fmt.Errorf("random source returned %d outside [0, %d)", value, limit)
+	}
+	return
+}
+
+// durationForRoll maps a random outcome to a bounded duration without narrowing integer conversions.
+func durationForRoll(roll int, durations ...uint8) (duration uint8, err error) {
+	if roll < 0 || roll >= len(durations) {
+		err = fmt.Errorf("duration roll %d is outside [0, %d)", roll, len(durations))
+		return
+	}
+
+	duration = durations[roll]
 	return
 }

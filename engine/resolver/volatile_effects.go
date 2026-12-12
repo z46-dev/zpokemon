@@ -21,7 +21,9 @@ func (resolver *Resolver) applyVolatileStatus(target *engine.Pokemon, targetRef 
 			return
 		}
 
-		target.ConfusionTurns = uint8(durationRoll + 2)
+		if target.ConfusionTurns, err = durationForRoll(durationRoll, 2, 3, 4, 5); err != nil {
+			return
+		}
 		applied = true
 		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Volatile: status, VolatileActive: true})
 	case moves.VolatileFlinch:
@@ -146,7 +148,9 @@ func (resolver *Resolver) applyVolatileStatus(target *engine.Pokemon, targetRef 
 			return
 		}
 
-		target.PartialTrapTurns = uint8(durationRoll + 5)
+		if target.PartialTrapTurns, err = durationForRoll(durationRoll, 5, 6); err != nil {
+			return
+		}
 		target.PartialTrapSource = action.Actor
 		applied = true
 		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Volatile: status, VolatileActive: true})

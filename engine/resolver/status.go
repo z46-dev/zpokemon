@@ -20,7 +20,9 @@ func (resolver *Resolver) applyMajorStatus(target *engine.Pokemon, targetRef eng
 			return
 		}
 
-		target.SleepTurns = uint8(sleepRoll + 1)
+		if target.SleepTurns, err = durationForRoll(sleepRoll, 1, 2, 3); err != nil {
+			return
+		}
 	}
 
 	target.Status = status
