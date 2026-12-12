@@ -25,6 +25,9 @@ func run() (err error) {
 	}
 
 	game.refresh()
+	game.startClock()
+	defer game.stopActionClock()
+
 	game.app.SetInputCapture(func(event *tcell.EventKey) (out *tcell.EventKey) {
 		if event.Key() == tcell.KeyEscape || event.Rune() == 'q' {
 			game.app.Stop()
@@ -47,6 +50,7 @@ func newTerminalBattle() (game *terminalBattle, err error) {
 		return
 	}
 
+	game.hideOpponentHealth = game.battle.Regulation().HidesOpponentHealth()
 	game.buildLayout()
 	return
 }

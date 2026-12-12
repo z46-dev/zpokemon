@@ -57,7 +57,7 @@ func noOpResolver(state StateSnapshot, actions []PlayerAction) (resolution Resol
 // requestFor returns the current request for a player.
 func requestFor(t *testing.T, battle *Battle, playerID string) (request ActionRequest, found bool) {
 	t.Helper()
-	for _, candidate := range battle.Requests() {
+	for _, candidate := range battle.requestsSnapshot() {
 		if candidate.PlayerID == playerID {
 			request, found = candidate, true
 			return

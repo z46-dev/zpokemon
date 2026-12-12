@@ -1,0 +1,156 @@
+package engine
+
+import (
+	"fmt"
+
+	"github.com/z46-dev/zpokemon/dex/moves"
+	"github.com/z46-dev/zpokemon/dex/species"
+)
+
+// HealthUnit identifies the scale used by a player-facing health reading.
+type HealthUnit string
+
+const (
+	HealthPoints     HealthUnit = "hp"
+	HealthPercentage HealthUnit = "percent"
+)
+
+// HealthReading represents visible HP without exposing a hidden raw value.
+type HealthReading struct {
+	Value   float64
+	Maximum float64
+	Unit    HealthUnit
+}
+
+// PokemonView contains only information this player may see about one combatant.
+type PokemonView struct {
+	Species *species.Species
+	Health  HealthReading
+	Active  bool
+	Moves   []*moves.Move
+}
+
+// ParticipantView contains the visible roster and active slots for one participant.
+type ParticipantView struct {
+	ID   string
+	Name string
+	Team []PokemonView
+}
+
+// EventView contains public battle information without internal damage values.
+type EventView struct {
+	Kind   EventKind
+	Actor  PokemonTarget
+	Move   *moves.Move
+	Target *PokemonTarget
+}
+
+// PlayerView is the sanitized battle view intended for one client.
+type PlayerView struct {
+	Turn         uint64
+	Phase        Phase
+	Player       ParticipantView
+	Allies       []ParticipantView
+	Opponents    []ParticipantView
+	Requests     []ActionRequest
+	Events       []EventView
+	WinnerSideID string
+	WinnerID     string
+	Draw         bool
+}
+
+// ViewFor builds the information this participant is permitted to observe.
+func (battle *Battle) ViewFor(playerID string) (view PlayerView, err error) {
+	battle.mutex.Lock()
+	defer battle.mutex.Unlock()
+
+	view, err = battle.viewForLocked(playerID)
+	return
+}
+
+// viewForLocked builds a player view while the battle mutex is held.
+func (battle *Battle) viewForLocked(playerID string) (view PlayerView, err error) {
+	var ownPlayer *Player
+	for index := range battle.state.Players {
+		if battle.state.Players[index].ID == playerID {
+			ownPlayer = &battle.state.Players[index]
+			break
+		}
+	}
+
+	if ownPlayer == nil {
+		err = fmt.Errorf("unknown player %q", playerID)
+		return
+	}
+
+	view.Turn = battle.state.Turn
+	view.Phase = battle.phase
+	view.Player = participantView(*ownPlayer, ownPlayer.SideID, battle.regulation.HidesOpponentHealth())
+	for _, participant := range battle.state.Players {
+		if participant.ID == playerID {
+			continue
+		}
+
+		if participant.SideID == ownPlayer.SideID {
+			view.Allies = append(view.Allies, participantView(participant, ownPlayer.SideID, battle.regulation.HidesOpponentHealth()))
+		} else {
+			view.Opponents = append(view.Opponents, participantView(participant, ownPlayer.SideID, battle.regulation.HidesOpponentHealth()))
+		}
+	}
+
+	for _, request := range battle.requests {
+		if request.PlayerID == playerID {
+			view.Requests = append(view.Requests, cloneRequests([]ActionRequest{request})[0])
+		}
+	}
+
+	if battle.result != nil {
+		view.WinnerSideID = battle.result.WinnerSideID
+		view.WinnerID = battle.result.WinnerID
+		view.Draw = battle.result.Draw
+		for _, event := range battle.result.Events {
+			view.Events = append(view.Events, EventView{Kind: event.Kind, Actor: event.Actor, Move: event.Move, Target: cloneTarget(event.Target)})
+		}
+	}
+
+	return
+}
+
+// participantView hides opponents' move lists and applies the regulation's HP visibility rule.
+func participantView(participant Player, viewerSideID string, hideOpponentHealth bool) (view ParticipantView) {
+	view.ID = participant.ID
+	view.Name = participant.Name
+	view.Team = make([]PokemonView, len(participant.Team))
+	for index, pokemon := range participant.Team {
+		var (
+			ownSide bool          = participant.SideID == viewerSideID
+			reading HealthReading = HealthReading{Value: float64(pokemon.HP), Maximum: float64(pokemon.MaxHP), Unit: HealthPoints}
+		)
+
+		if !ownSide && hideOpponentHealth && pokemon.MaxHP > 0 {
+			reading = HealthReading{Value: float64(pokemon.HP) * 100 / float64(pokemon.MaxHP), Maximum: 100, Unit: HealthPercentage}
+		}
+
+		view.Team[index] = PokemonView{
+			Species: pokemon.Species,
+			Health:  reading,
+			Active:  containsIndex(participant.ActiveIndices, index),
+		}
+
+		if ownSide {
+			view.Team[index].Moves = append([]*moves.Move(nil), pokemon.Moves...)
+		}
+	}
+
+	return
+}
+
+// cloneTarget copies an optional target reference for a detached event view.
+func cloneTarget(target *PokemonTarget) (copyOfTarget *PokemonTarget) {
+	if target != nil {
+		var copied PokemonTarget = *target
+		copyOfTarget = &copied
+	}
+
+	return
+}

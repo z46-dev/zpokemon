@@ -22,7 +22,7 @@ func TestNewBattleCreatesSimultaneousRequests(t *testing.T) {
 	}
 
 	var (
-		requests []ActionRequest = battle.Requests()
+		requests []ActionRequest = battle.requestsSnapshot()
 		first    ActionRequest
 		second   ActionRequest
 	)
@@ -85,6 +85,7 @@ func TestSubmitActionValidatesChoicesAndPreservesPlayerOrder(t *testing.T) {
 		PlayerID:  "player-one",
 		Action:    Action{Kind: ActionUseMove, Move: moves.ByID.Growl},
 	})
+
 	assert.Error(t, err)
 
 	_, err = battle.SubmitAction(ActionResponse{
@@ -92,6 +93,7 @@ func TestSubmitActionValidatesChoicesAndPreservesPlayerOrder(t *testing.T) {
 		PlayerID:  "player-one",
 		Action:    Action{Kind: ActionUseMove, Move: moves.ByID.Tackle},
 	})
+
 	assert.Error(t, err)
 
 	var ready bool
@@ -107,6 +109,7 @@ func TestSubmitActionValidatesChoicesAndPreservesPlayerOrder(t *testing.T) {
 			Target: &PokemonTarget{PlayerID: "player-two", TeamIndex: 0},
 		},
 	})
+
 	assert.NoError(t, err)
 	assert.True(t, ready)
 
@@ -115,10 +118,11 @@ func TestSubmitActionValidatesChoicesAndPreservesPlayerOrder(t *testing.T) {
 		PlayerID:  "player-one",
 		Action:    Action{Kind: ActionUseMove, Move: moves.ByID.Tackle},
 	})
+
 	assert.Error(t, err)
 
 	var actions []PlayerAction
-	if actions, err = battle.PendingActions(); err != nil {
+	if actions, err = battle.pendingActions(); err != nil {
 		t.Fatalf("get pending actions: %v", err)
 	}
 
@@ -148,7 +152,7 @@ func TestResolveTurnCommitsStateAndWaitsForPresentation(t *testing.T) {
 	submitMove(t, battle, "player-two", moves.ByID.Ember, nil)
 
 	var result TurnResult
-	if result, err = battle.ResolveTurn(); err != nil {
+	if result, err = battle.resolveTurn(); err != nil {
 		t.Fatalf("resolve turn: %v", err)
 	}
 
@@ -160,21 +164,21 @@ func TestResolveTurnCommitsStateAndWaitsForPresentation(t *testing.T) {
 		phase Phase
 	)
 
-	state, phase, _ = battle.Snapshot()
+	state, phase, _ = battle.snapshot()
 	assert.Equal(t, PhaseAwaitingPresentation, phase)
 	assert.Equal(t, 116, state.Players[0].Team[0].HP)
 
 	state.Players[0].Team[0].HP = 1
 	var confirmed StateSnapshot
-	confirmed, _, _ = battle.Snapshot()
+	confirmed, _, _ = battle.snapshot()
 	assert.Equal(t, 116, confirmed.Players[0].Team[0].HP)
 
 	var update Update
-	update, err = battle.AcknowledgePresentation("player-one", 1)
+	update, err = battle.acknowledgePresentation("player-one", 1)
 	assert.NoError(t, err)
 	assert.Equal(t, PhaseAwaitingPresentation, update.Phase)
 
-	update, err = battle.AcknowledgePresentation("player-two", 1)
+	update, err = battle.acknowledgePresentation("player-two", 1)
 	assert.NoError(t, err)
 	assert.Equal(t, PhaseAwaitingActions, update.Phase)
 	assert.Len(t, update.Requests, 2)

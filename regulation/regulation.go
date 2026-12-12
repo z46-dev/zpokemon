@@ -37,6 +37,12 @@ func (regulation *Regulation) MegaEvolutionEnabled() (enabled bool) {
 	return
 }
 
+// HidesOpponentHealth reports whether the regulation exposes opponent HP as percentages only.
+func (regulation *Regulation) HidesOpponentHealth() (hidden bool) {
+	hidden = regulation.hideOpponentHealth
+	return
+}
+
 // AllowsSpecies reports whether a species satisfies this regulation's filters.
 func (regulation *Regulation) AllowsSpecies(entry *species.Species) (allowed bool) {
 	allowed = allows(entry, regulation.whitelistedSpecies, regulation.blacklistedSpecies, false)

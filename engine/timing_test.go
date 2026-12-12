@@ -22,11 +22,11 @@ func TestActionDeadlineForfeitsMissingPlayer(t *testing.T) {
 
 	submitMove(t, battle, "player-one", moves.ByID.Tackle, nil)
 
-	var update Update = battle.AdvanceDeadlines()
+	var update Update = battle.advanceDeadlines()
 	assert.Equal(t, PhaseAwaitingActions, update.Phase)
 
 	clock.Advance(time.Minute)
-	update = battle.AdvanceDeadlines()
+	update = battle.advanceDeadlines()
 	assert.Equal(t, PhaseAwaitingPresentation, update.Phase)
 	if !assert.NotNil(t, update.Result) {
 		return
@@ -51,10 +51,11 @@ func TestActionDeadlineDrawsWhenBothPlayersMiss(t *testing.T) {
 	}
 
 	clock.Advance(time.Minute)
-	var update Update = battle.AdvanceDeadlines()
+	var update Update = battle.advanceDeadlines()
 	if !assert.NotNil(t, update.Result) {
 		return
 	}
+
 	assert.True(t, update.Result.Draw)
 	assert.Empty(t, update.Result.WinnerID)
 	assert.Len(t, update.Result.Events, 2)
@@ -74,13 +75,13 @@ func TestPresentationDeadlineAdvancesWithoutAcknowledgements(t *testing.T) {
 
 	submitMove(t, battle, "player-one", moves.ByID.Tackle, nil)
 	submitMove(t, battle, "player-two", moves.ByID.Ember, nil)
-	if _, err = battle.ResolveTurn(); err != nil {
+	if _, err = battle.resolveTurn(); err != nil {
 		t.Fatalf("resolve turn: %v", err)
 	}
 
 	clock.Advance(30 * time.Second)
 
-	var update Update = battle.AdvanceDeadlines()
+	var update Update = battle.advanceDeadlines()
 	assert.Equal(t, PhaseAwaitingActions, update.Phase)
 	assert.Len(t, update.Requests, 2)
 	if assert.Len(t, update.Requests, 2) {
@@ -108,5 +109,6 @@ func TestActionIsRejectedAtDeadline(t *testing.T) {
 		PlayerID:  request.PlayerID,
 		Action:    Action{Kind: ActionUseMove, Move: request.Moves[0]},
 	})
+
 	assert.Error(t, err)
 }

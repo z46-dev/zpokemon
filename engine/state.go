@@ -7,7 +7,7 @@ import (
 )
 
 // Snapshot returns a detached view of the current battle state and phase.
-func (battle *Battle) Snapshot() (state StateSnapshot, phase Phase, deadline time.Time) {
+func (battle *Battle) snapshot() (state StateSnapshot, phase Phase, deadline time.Time) {
 	battle.mutex.Lock()
 	defer battle.mutex.Unlock()
 
@@ -16,7 +16,7 @@ func (battle *Battle) Snapshot() (state StateSnapshot, phase Phase, deadline tim
 }
 
 // Result returns the current turn result, if it has been resolved.
-func (battle *Battle) Result() (result *TurnResult) {
+func (battle *Battle) resultSnapshot() (result *TurnResult) {
 	battle.mutex.Lock()
 	defer battle.mutex.Unlock()
 
@@ -32,7 +32,7 @@ func (battle *Battle) Result() (result *TurnResult) {
 // currentUpdate builds the structured view returned after deadline changes.
 func (battle *Battle) currentUpdate() (update Update) {
 	update.Phase = battle.phase
-	if battle.phase == PhaseAwaitingActions {
+	if battle.phase == PhaseAwaitingActions || battle.phase == PhaseAwaitingReplacements {
 		update.Requests = cloneRequests(battle.requests)
 	}
 

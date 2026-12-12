@@ -4,44 +4,99 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/z46-dev/zpokemon/dex/moves"
+	"github.com/z46-dev/zpokemon/dex/types"
 	"github.com/z46-dev/zpokemon/engine"
 )
 
 // formatTeam displays every team member, active status, and current HP.
-func formatTeam(state engine.StateSnapshot, playerID string) (text string) {
+func formatTeam(participant engine.ParticipantView) (text string) {
 	var builder strings.Builder
-	for _, player := range state.Players {
-		if player.ID != playerID {
-			continue
+	for _, pokemon := range participant.Team {
+		var marker string = " "
+		if pokemon.Active {
+			marker = "> "
 		}
 
-		for teamIndex, pokemon := range player.Team {
-			var active bool
-			for _, activeIndex := range player.ActiveIndices {
-				if teamIndex == activeIndex {
-					active = true
-					break
-				}
-			}
-
-			var marker string = "  "
-			if active {
-				marker = "> "
-			}
-
-			var stateLabel string = ""
-			if pokemon.HP <= 0 {
-				stateLabel = "  FAINTED"
-			}
-
-			fmt.Fprintf(&builder, "%s%-13s %3d/%-3d HP%s\n", marker, pokemon.Species.Name, pokemon.HP, pokemon.MaxHP, stateLabel)
-			fmt.Fprintf(&builder, "  [%s]\n", healthBar(pokemon.HP, pokemon.MaxHP))
+		var stateLabel string = ""
+		if pokemon.Health.Value <= 0 {
+			stateLabel = " FAINTED"
 		}
 
-		break
+		if pokemon.Health.Unit == engine.HealthPercentage {
+			fmt.Fprintf(&builder, "%s%-13s %5.1f%% HP%s\n", marker, pokemon.Species.Name, pokemon.Health.Value, stateLabel)
+		} else {
+			fmt.Fprintf(&builder, "%s%-13s %3.0f/%-3.0f HP%s\n", marker, pokemon.Species.Name, pokemon.Health.Value, pokemon.Health.Maximum, stateLabel)
+		}
+
+		fmt.Fprintf(&builder, " [%s]\n", healthBar(int(pokemon.Health.Value), int(pokemon.Health.Maximum)))
 	}
 
 	text = strings.TrimRight(builder.String(), "\n")
+	return
+}
+
+// moveEffectiveness reports effectiveness against the current opposing active Pokemon.
+func moveEffectiveness(view engine.PlayerView, move *moves.Move) (label string) {
+	for _, participant := range view.Opponents {
+		for _, pokemon := range participant.Team {
+			if !pokemon.Active || pokemon.Health.Value <= 0 {
+				continue
+			}
+
+			label = effectivenessLabel(move.Type, pokemon.Species.Types)
+			return
+		}
+	}
+
+	label = "unknown"
+	return
+}
+
+// teamPokemon returns one participant's safe view for a team slot.
+func teamPokemon(view engine.PlayerView, playerID string, teamIndex int) (pokemon engine.PokemonView, found bool) {
+	var participants []engine.ParticipantView = append([]engine.ParticipantView{view.Player}, view.Allies...)
+	participants = append(participants, view.Opponents...)
+	for _, participant := range participants {
+		if participant.ID == playerID && teamIndex >= 0 && teamIndex < len(participant.Team) {
+			pokemon = participant.Team[teamIndex]
+			found = true
+			return
+		}
+	}
+
+	return
+}
+
+// effectivenessLabel formats the multiplier after applying all of the defender's types.
+func effectivenessLabel(attackingType types.Type, defendingTypes []types.Type) (label string) {
+	var (
+		multiplier float64
+		err        error
+	)
+
+	if multiplier, err = types.Effectiveness(attackingType, defendingTypes...); err != nil {
+		label = "unknown"
+		return
+	}
+
+	switch multiplier {
+	case 0:
+		label = "0×"
+	case 0.25:
+		label = "0.25×"
+	case 0.5:
+		label = "0.5×"
+	case 1:
+		label = "1×"
+	case 2:
+		label = "2×"
+	case 4:
+		label = "4×"
+	default:
+		label = fmt.Sprintf("%g×", multiplier)
+	}
+
 	return
 }
 
@@ -62,19 +117,19 @@ func healthBar(hp, maximum int) (bar string) {
 }
 
 // formatEvent turns a resolver event into a readable battle-log entry.
-func formatEvent(state engine.StateSnapshot, event engine.Event) (line string) {
+func formatEvent(view engine.PlayerView, event engine.EventView) (line string) {
 	var (
-		actorName  string = teamName(state, event.Actor.PlayerID, event.Actor.TeamIndex)
+		actorName  string = teamName(view, event.Actor.PlayerID, event.Actor.TeamIndex)
 		targetName string
 	)
 
 	if event.Target != nil {
-		targetName = teamName(state, event.Target.PlayerID, event.Target.TeamIndex)
+		targetName = teamName(view, event.Target.PlayerID, event.Target.TeamIndex)
 	}
 
 	switch event.Kind {
 	case engine.EventMoveUsed:
-		line = fmt.Sprintf("%s used %s on %s · %d damage", actorName, event.Move.Name, targetName, event.Amount)
+		line = fmt.Sprintf("%s used %s on %s", actorName, event.Move.Name, targetName)
 	case engine.EventMoveMissed:
 		line = fmt.Sprintf("%s's %s missed", actorName, event.Move.Name)
 	case engine.EventMoveImmune:
@@ -93,10 +148,12 @@ func formatEvent(state engine.StateSnapshot, event engine.Event) (line string) {
 }
 
 // teamName returns the species name at a participant's team index.
-func teamName(state engine.StateSnapshot, playerID string, teamIndex int) (name string) {
-	for _, player := range state.Players {
-		if player.ID == playerID && teamIndex >= 0 && teamIndex < len(player.Team) {
-			name = player.Team[teamIndex].Species.Name
+func teamName(view engine.PlayerView, playerID string, teamIndex int) (name string) {
+	var participants []engine.ParticipantView = append([]engine.ParticipantView{view.Player}, view.Allies...)
+	participants = append(participants, view.Opponents...)
+	for _, participant := range participants {
+		if participant.ID == playerID && teamIndex >= 0 && teamIndex < len(participant.Team) {
+			name = participant.Team[teamIndex].Species.Name
 			return
 		}
 	}

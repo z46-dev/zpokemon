@@ -120,6 +120,10 @@ func (battle *Battle) startActionWindow(now time.Time) {
 		}
 
 		for _, activeIndex := range player.ActiveIndices {
+			if player.Team[activeIndex].HP <= 0 {
+				continue
+			}
+
 			battle.nextRequestID++
 			var (
 				active  Pokemon       = clonePokemon([]Pokemon{player.Team[activeIndex]})[0]

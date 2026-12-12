@@ -17,6 +17,7 @@ type Builder struct {
 	format               Format
 	sameTypeAttackBonus  float64
 	megaEvolutionEnabled bool
+	hideOpponentHealth   bool
 	whitelistedSpecies   []*species.Species
 	blacklistedSpecies   []*species.Species
 	whitelistedMoves     []*moves.Move
@@ -57,6 +58,13 @@ func (builder *Builder) SetStatMode(mode StatMode) (updated *Builder) {
 // SetSameTypeAttackBonus sets the multiplier applied to matching move and species types.
 func (builder *Builder) SetSameTypeAttackBonus(multiplier float64) (updated *Builder) {
 	builder.sameTypeAttackBonus = multiplier
+	updated = builder
+	return
+}
+
+// SetHideOpponentHealth configures whether opponents see HP percentages instead of exact HP.
+func (builder *Builder) SetHideOpponentHealth(hide bool) (updated *Builder) {
+	builder.hideOpponentHealth = hide
 	updated = builder
 	return
 }
@@ -200,6 +208,7 @@ func (builder *Builder) Build() (regulation *Regulation, err error) {
 	regulation = &Regulation{
 		name: builder.name, statMode: builder.statMode, format: cloneFormat(builder.format), sameTypeAttackBonus: builder.sameTypeAttackBonus,
 		megaEvolutionEnabled: builder.megaEvolutionEnabled,
+		hideOpponentHealth:   builder.hideOpponentHealth,
 		whitelistedSpecies:   whitelistedSpecies, blacklistedSpecies: blacklistedSpecies,
 		whitelistedMoves: whitelistedMoves, blacklistedMoves: blacklistedMoves,
 		whitelistedAbilities: whitelistedAbilities, blacklistedAbilities: blacklistedAbilities,

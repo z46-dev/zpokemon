@@ -3,7 +3,7 @@ package engine
 import "fmt"
 
 // AcknowledgePresentation records that a player is ready to see the next turn.
-func (battle *Battle) AcknowledgePresentation(playerID string, turn uint64) (update Update, err error) {
+func (battle *Battle) acknowledgePresentation(playerID string, turn uint64) (update Update, err error) {
 	battle.mutex.Lock()
 	defer battle.mutex.Unlock()
 
@@ -37,8 +37,29 @@ func (battle *Battle) AcknowledgePresentation(playerID string, turn uint64) (upd
 	return
 }
 
+// AcknowledgePresentation advances the presentation phase and returns only this player's view.
+func (battle *Battle) AcknowledgePresentation(playerID string, turn uint64) (view PlayerView, err error) {
+	if _, err = battle.acknowledgePresentation(playerID, turn); err != nil {
+		return
+	}
+
+	view, err = battle.ViewFor(playerID)
+	return
+}
+
+// AdvanceDeadlinesFor applies expired deadlines and returns only this player's view.
+func (battle *Battle) AdvanceDeadlinesFor(playerID string) (view PlayerView, err error) {
+	if view, err = battle.ViewFor(playerID); err != nil {
+		return
+	}
+
+	battle.advanceDeadlines()
+	view, err = battle.ViewFor(playerID)
+	return
+}
+
 // AdvanceDeadlines applies expired action or presentation deadlines without background goroutines.
-func (battle *Battle) AdvanceDeadlines() (update Update) {
+func (battle *Battle) advanceDeadlines() (update Update) {
 	battle.mutex.Lock()
 	defer battle.mutex.Unlock()
 	if battle.clock.Now().Before(battle.deadline) {
@@ -47,7 +68,7 @@ func (battle *Battle) AdvanceDeadlines() (update Update) {
 	}
 
 	switch battle.phase {
-	case PhaseAwaitingActions:
+	case PhaseAwaitingActions, PhaseAwaitingReplacements:
 		battle.expireActions()
 	case PhaseAwaitingPresentation:
 		battle.advanceAfterPresentation()
@@ -132,9 +153,19 @@ func (battle *Battle) advanceAfterPresentation() {
 		return
 	}
 
-	battle.state.Turn++
 	battle.actions = nil
 	battle.result = nil
 	battle.acknowledgements = nil
+	if battle.replacementInProgress {
+		battle.replacementInProgress = false
+		battle.startActionWindow(battle.clock.Now())
+		return
+	}
+
+	battle.state.Turn++
+	if battle.startReplacementWindow(battle.clock.Now()) {
+		return
+	}
+
 	battle.startActionWindow(battle.clock.Now())
 }

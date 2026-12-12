@@ -213,11 +213,13 @@ type Battle struct {
 	acknowledgements      map[string]bool
 	result                *TurnResult
 	resolutionInFlight    bool
+	replacementInProgress bool
 	forfeitedSides        map[string]bool
 }
 
 const (
 	PhaseAwaitingActions      Phase      = "awaiting-actions"
+	PhaseAwaitingReplacements Phase      = "awaiting-replacements"
 	PhaseResolving            Phase      = "resolving"
 	PhaseAwaitingPresentation Phase      = "awaiting-presentation"
 	PhaseFinished             Phase      = "finished"

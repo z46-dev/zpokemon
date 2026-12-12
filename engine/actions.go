@@ -3,10 +3,11 @@ package engine
 import "fmt"
 
 // Requests returns a copy of the simultaneous action requests for the current turn.
-func (battle *Battle) Requests() (requests []ActionRequest) {
+func (battle *Battle) requestsSnapshot() (requests []ActionRequest) {
 	battle.mutex.Lock()
 	defer battle.mutex.Unlock()
-	if battle.phase == PhaseAwaitingActions {
+
+	if battle.phase == PhaseAwaitingActions || battle.phase == PhaseAwaitingReplacements {
 		requests = cloneRequests(battle.requests)
 	}
 
@@ -18,7 +19,7 @@ func (battle *Battle) SubmitAction(response ActionResponse) (allReady bool, err 
 	battle.mutex.Lock()
 	defer battle.mutex.Unlock()
 
-	if battle.phase != PhaseAwaitingActions {
+	if battle.phase != PhaseAwaitingActions && battle.phase != PhaseAwaitingReplacements {
 		err = fmt.Errorf("battle is not accepting actions")
 		return
 	}
@@ -154,7 +155,7 @@ func (battle *Battle) validTarget(target PokemonTarget) (valid bool) {
 }
 
 // PendingActions returns validated choices in player order when a turn is ready to resolve.
-func (battle *Battle) PendingActions() (actions []PlayerAction, err error) {
+func (battle *Battle) pendingActions() (actions []PlayerAction, err error) {
 	battle.mutex.Lock()
 	defer battle.mutex.Unlock()
 

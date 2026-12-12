@@ -3,7 +3,7 @@ package engine
 import "fmt"
 
 // ResolveTurn runs the configured rule resolver and commits its returned state.
-func (battle *Battle) ResolveTurn() (result TurnResult, err error) {
+func (battle *Battle) resolveTurn() (result TurnResult, err error) {
 	battle.mutex.Lock()
 	if battle.phase != PhaseResolving || battle.resolutionInFlight {
 		battle.mutex.Unlock()
@@ -70,6 +70,12 @@ func (battle *Battle) ResolveTurn() (result TurnResult, err error) {
 	}
 
 	battle.result = &result
+	return
+}
+
+// ResolveTurn resolves the committed choices without returning hidden battle state.
+func (battle *Battle) ResolveTurn() (err error) {
+	_, err = battle.resolveTurn()
 	return
 }
 
@@ -141,6 +147,7 @@ func validateResolution(current StateSnapshot, resolution Resolution) (err error
 				err = fmt.Errorf("resolver returned invalid active team slots for player %q", updated.ID)
 				return
 			}
+
 			activeIndices[activeIndex] = true
 		}
 
@@ -163,6 +170,7 @@ func isSideForfeited(sides []Side, sideID string) (forfeited bool) {
 			return
 		}
 	}
+
 	return
 }
 
@@ -171,12 +179,14 @@ func normalizeWinnerSide(state StateSnapshot, resolution *Resolution) (err error
 	if resolution.WinnerID == "" || resolution.WinnerSideID != "" {
 		return
 	}
+
 	for _, player := range state.Players {
 		if player.ID == resolution.WinnerID {
 			resolution.WinnerSideID = player.SideID
 			return
 		}
 	}
+
 	err = fmt.Errorf("resolver selected an unknown winner participant %q", resolution.WinnerID)
 	return
 }
@@ -186,11 +196,13 @@ func sameStrings(first, second []string) (same bool) {
 	if len(first) != len(second) {
 		return
 	}
+
 	for index := range first {
 		if first[index] != second[index] {
 			return
 		}
 	}
+
 	same = true
 	return
 }
