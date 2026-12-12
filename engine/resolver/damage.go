@@ -101,7 +101,9 @@ func (resolver *Resolver) damage(attacker, defender engine.Pokemon, move *moves.
 		base = int(math.Floor(float64(base) * resolver.rules.SameTypeAttackBonus()))
 	}
 
-	if move.Type == types.Ground && (defender.MagnetRiseTurns > 0 || defender.TelekinesisTurns > 0) {
+	var effectContext effectContext = effectContext{pokemon: &defender, move: move}
+	dispatchEffects(effectTypeImmunity, &effectContext)
+	if move.Type == types.Ground && (defender.MagnetRiseTurns > 0 || defender.TelekinesisTurns > 0 || effectContext.immune) {
 		effectiveness = 0
 	} else {
 		var defendingTypes []types.Type = defender.Species.Types

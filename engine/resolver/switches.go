@@ -118,7 +118,26 @@ func applySwitches(state *engine.StateSnapshot, actions []engine.PlayerAction, s
 
 		var copiedIncoming engine.PokemonTarget = incoming
 		*events = append(*events, engine.Event{Kind: engine.EventPokemonSwitched, PlayerID: action.PlayerID, PokemonIndex: action.Actor.TeamIndex, Actor: action.Actor, Target: &copiedIncoming})
+		applySwitchInEffects(state, incoming, events)
 	}
 
 	return
+}
+
+// applySwitchInEffects dispatches entry abilities after the incoming combatant is active.
+func applySwitchInEffects(state *engine.StateSnapshot, target engine.PokemonTarget, events *[]engine.Event) {
+	var pokemon *engine.Pokemon
+	for playerIndex := range state.Players {
+		if state.Players[playerIndex].ID == target.PlayerID {
+			pokemon = &state.Players[playerIndex].Team[target.TeamIndex]
+			break
+		}
+	}
+
+	if pokemon == nil {
+		return
+	}
+
+	var context effectContext = effectContext{state: state, pokemon: pokemon, target: target, events: events}
+	dispatchEffects(effectSwitchIn, &context)
 }

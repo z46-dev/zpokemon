@@ -116,6 +116,9 @@ func applyResidualDamage(state *engine.StateSnapshot, events *[]engine.Event) {
 					*events = append(*events, engine.Event{Kind: engine.EventHealed, Actor: target, Target: &target})
 				}
 			}
+
+			var context effectContext = effectContext{state: state, pokemon: pokemon, target: target, events: events}
+			dispatchEffects(effectResidual, &context)
 		}
 	}
 }
