@@ -2,6 +2,7 @@ package engine
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/z46-dev/zpokemon/dex/moves"
@@ -120,7 +121,7 @@ func TestKnockoutReplacementDoesNotConsumeRegularTurn(t *testing.T) {
 // TestForcedReplacementDoesNotTickStatusBeforeTheTurn verifies replacements do not advance residual effects.
 func TestForcedReplacementDoesNotTickStatusBeforeTheTurn(t *testing.T) {
 	var (
-		turnResolver TurnResolver = replacementTestResolver{}
+		turnResolver TurnResolver = TurnResolverFunc(noOpResolver)
 		battle       *Battle
 		err          error
 	)
@@ -161,24 +162,105 @@ func TestForcedReplacementDoesNotTickStatusBeforeTheTurn(t *testing.T) {
 	state, _, _ = battle.snapshot()
 	assert.Equal(t, 100, state.Players[1].Team[1].HP)
 	assert.Len(t, result.Events, 1)
+	assert.Equal(t, 1, state.Players[1].ActiveIndices[0])
+	assert.Equal(t, EventPokemonSwitched, result.Events[0].Kind)
 }
 
-type replacementTestResolver struct{}
+// TestForcedReplacementEventsRemainVisibleThroughTheFollowingTurn verifies switch events survive their animation phase.
+func TestForcedReplacementEventsRemainVisibleThroughTheFollowingTurn(t *testing.T) {
+	var (
+		battle *Battle
+		err    error
+		rules  *regulation.Regulation
+	)
 
-func (replacementTestResolver) Resolve(state StateSnapshot, actions []PlayerAction) (resolution Resolution, err error) {
-	resolution.State = state
-	return
-}
-
-func (replacementTestResolver) ResolveReplacements(state StateSnapshot, actions []PlayerAction) (resolution Resolution, err error) {
-	resolution.State = state
-	for _, action := range actions {
-		if action.Action.Kind == ActionSwitch {
-			resolution.State.Players[1].ActiveIndices[0] = action.Action.SwitchTo
-			resolution.Events = append(resolution.Events, Event{Kind: EventPokemonSwitched})
-		}
+	rules, err = regulation.NewRegulation().SetFormat(regulation.SinglesFormat()).Build()
+	if !assert.NoError(t, err) {
+		return
 	}
-	return
+
+	battle, err = NewBattle(Config{
+		Clock:      &fakeClock{now: time.Now()},
+		Resolver:   TurnResolverFunc(noOpResolver),
+		Regulation: rules,
+		Players: []PlayerConfig{
+			{ID: "player-one", Team: []PokemonConfig{{Species: species.ByID.Bulbasaur, Moves: []*moves.Move{moves.ByID.Tackle}, Level: 50}, {Species: species.ByID.Ivysaur, Moves: []*moves.Move{moves.ByID.Tackle}, Level: 50}}},
+			{ID: "player-two", Team: []PokemonConfig{{Species: species.ByID.Charmander, Moves: []*moves.Move{moves.ByID.Ember}, Level: 50}, {Species: species.ByID.Charmeleon, Moves: []*moves.Move{moves.ByID.Ember}, Level: 50}}},
+		},
+	})
+	if !assert.NoError(t, err) {
+		return
+	}
+
+	battle.mutex.Lock()
+	battle.state.Players[1].Team[0].HP = 0
+	battle.mutex.Unlock()
+	if !assert.True(t, battle.startReplacementWindow(battle.clock.Now())) {
+		return
+	}
+
+	var request ActionRequest = battle.requestsSnapshot()[0]
+	submitTestAction(t, battle, request, Action{Kind: ActionSwitch, SwitchTo: 1})
+	var result TurnResult
+	result, err = battle.resolveTurn()
+	if !assert.NoError(t, err) {
+		return
+	}
+
+	assert.Len(t, result.Events, 1)
+	assert.Equal(t, EventPokemonSwitched, result.Events[0].Kind)
+	acknowledgeTestPresentation(t, battle, "player-one", result.Turn)
+	acknowledgeTestPresentation(t, battle, "player-two", result.Turn)
+
+	var requests []ActionRequest = battle.requestsSnapshot()
+	if !assert.Equal(t, PhaseAwaitingActions, battlePhase(battle)) || !assert.Len(t, requests, 2) {
+		return
+	}
+
+	for _, actionRequest := range requests {
+		submitTestAction(t, battle, actionRequest, Action{Kind: ActionUseMove, Move: actionRequest.Moves[0]})
+	}
+
+	result, err = battle.resolveTurn()
+	if !assert.NoError(t, err) {
+		return
+	}
+
+	assert.Len(t, result.Events, 1)
+	assert.Equal(t, EventPokemonSwitched, result.Events[0].Kind)
+	var state StateSnapshot
+	state, _, _ = battle.snapshot()
+	assert.Equal(t, 133, state.Players[1].Team[1].HP)
+}
+
+// TestPivotChoiceRejectsResponsesFromOtherPlayers verifies only the pivoting player controls its replacement.
+func TestPivotChoiceRejectsResponsesFromOtherPlayers(t *testing.T) {
+	var (
+		battle *Battle
+		err    error
+	)
+
+	battle, err = NewBattle(testConfig(&fakeClock{now: time.Now()}, TurnResolverFunc(noOpResolver)))
+	if !assert.NoError(t, err) {
+		return
+	}
+
+	var (
+		actor     PokemonTarget = PokemonTarget{SideID: "player-one", PlayerID: "player-one", TeamIndex: 0}
+		remaining []PlayerAction
+	)
+
+	battle.mutex.Lock()
+	if !assert.True(t, battle.startPivotWindow(actor, remaining, battle.clock.Now())) {
+		battle.mutex.Unlock()
+		return
+	}
+
+	var request ActionRequest = battle.requests[0]
+	battle.mutex.Unlock()
+
+	_, err = battle.SubmitAction(ActionResponse{RequestID: request.RequestID, PlayerID: "player-two", Action: Action{Kind: ActionSwitch, SwitchTo: 1}})
+	assert.ErrorContains(t, err, "only the pivoting player")
 }
 
 // submitTestAction submits one request response and fails the test on validation errors.

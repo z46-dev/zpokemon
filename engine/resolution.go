@@ -2,6 +2,46 @@ package engine
 
 import "fmt"
 
+// resolveSwitchActionsOnly applies a replacement window without invoking turn mechanics.
+func resolveSwitchActionsOnly(state StateSnapshot, actions []PlayerAction) (resolution Resolution, err error) {
+	resolution.State = state
+	for _, action := range actions {
+		if action.Action.Kind != ActionSwitch {
+			err = fmt.Errorf("replacement action must switch a fainted combatant")
+			return
+		}
+
+		var player *Player
+		for playerIndex := range resolution.State.Players {
+			if resolution.State.Players[playerIndex].ID == action.PlayerID && resolution.State.Players[playerIndex].SideID == action.Actor.SideID {
+				player = &resolution.State.Players[playerIndex]
+				break
+			}
+		}
+
+		var activeSlot int = -1
+		if player != nil {
+			for slotIndex, teamIndex := range player.ActiveIndices {
+				if teamIndex == action.Actor.TeamIndex {
+					activeSlot = slotIndex
+					break
+				}
+			}
+		}
+
+		if player == nil || activeSlot < 0 || action.Actor.TeamIndex < 0 || action.Actor.TeamIndex >= len(player.Team) || player.Team[action.Actor.TeamIndex].HP > 0 || action.Action.SwitchTo < 0 || action.Action.SwitchTo >= len(player.Team) || player.Team[action.Action.SwitchTo].HP <= 0 || containsIndex(player.ActiveIndices, action.Action.SwitchTo) {
+			err = fmt.Errorf("replacement action has an unavailable combatant")
+			return
+		}
+
+		player.ActiveIndices[activeSlot] = action.Action.SwitchTo
+		var incoming PokemonTarget = PokemonTarget{SideID: player.SideID, PlayerID: player.ID, TeamIndex: action.Action.SwitchTo}
+		resolution.Events = append(resolution.Events, Event{Kind: EventPokemonSwitched, PlayerID: player.ID, Actor: action.Actor, Target: &incoming})
+	}
+
+	return
+}
+
 // ResolveTurn runs the configured rule resolver and commits its returned state.
 func (battle *Battle) resolveTurn() (result TurnResult, err error) {
 	battle.mutex.Lock()
@@ -49,7 +89,7 @@ func (battle *Battle) resolveTurn() (result TurnResult, err error) {
 		if replacementResolver, supportsReplacements := battle.resolver.(ReplacementResolver); supportsReplacements {
 			resolution, err = replacementResolver.ResolveReplacements(state, actions)
 		} else {
-			resolution, err = battle.resolver.Resolve(state, actions)
+			resolution, err = resolveSwitchActionsOnly(state, actions)
 		}
 	} else if continuing {
 		if resumer, supportsResume := battle.resolver.(TurnResumer); supportsResume {
@@ -57,9 +97,12 @@ func (battle *Battle) resolveTurn() (result TurnResult, err error) {
 		} else {
 			err = fmt.Errorf("turn resolver cannot resume a pivoted turn")
 		}
+	} else if actionResolver, supportsActions := battle.resolver.(ActionResolver); supportsActions {
+		resolution, err = actionResolver.ResolveActions(state, actions)
 	} else {
 		resolution, err = battle.resolver.Resolve(state, actions)
 	}
+
 	if err != nil {
 		battle.mutex.Lock()
 		battle.resolutionInFlight = false
@@ -111,6 +154,8 @@ func (battle *Battle) resolveTurn() (result TurnResult, err error) {
 
 	battle.continuationActions = nil
 	battle.pivotActor = nil
+	battle.requests = nil
+	battle.actions = nil
 	battle.result = &result
 	return
 }

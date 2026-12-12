@@ -29,6 +29,11 @@ func (battle *Battle) SubmitAction(response ActionResponse) (allReady bool, err 
 		return
 	}
 
+	if battle.phase == PhaseAwaitingPivot && battle.pivotActor != nil && response.PlayerID != battle.pivotActor.PlayerID {
+		err = fmt.Errorf("only the pivoting player may choose a replacement")
+		return
+	}
+
 	var request *ActionRequest
 	for index := range battle.requests {
 		if battle.requests[index].RequestID == response.RequestID && battle.requests[index].PlayerID == response.PlayerID {

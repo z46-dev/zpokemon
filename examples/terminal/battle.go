@@ -32,6 +32,7 @@ type terminalBattle struct {
 	loggedEventTurn    uint64
 	loggedEventCount   int
 	continuingPivotLog bool
+	loggedEventPrefix  []engine.EventView
 	stopClock          chan struct{}
 	log                []string
 }
@@ -214,10 +215,16 @@ func (game *terminalBattle) resolveCompletedWindow() {
 
 // appendBattleEvents logs only events that have not appeared in an earlier pivot pause.
 func (game *terminalBattle) appendBattleEvents(view engine.PlayerView) {
-	if !game.continuingPivotLog || game.loggedEventTurn != view.Turn {
+	if game.loggedEventTurn != view.Turn {
 		game.loggedEventTurn = view.Turn
 		game.loggedEventCount = 0
+		game.loggedEventPrefix = nil
 	}
+
+	if game.continuingPivotLog && !sameEventPrefix(game.loggedEventPrefix, view.Events) {
+		game.loggedEventCount = 0
+	}
+
 	game.appendTurnSeparator(view.Turn)
 	for index := game.loggedEventCount; index < len(view.Events); index++ {
 		if view.Events[index].Kind == engine.EventTimeout {
@@ -226,8 +233,56 @@ func (game *terminalBattle) appendBattleEvents(view engine.PlayerView) {
 			game.appendLog(formatEvent(view, view.Events[index]))
 		}
 	}
+
 	game.loggedEventCount = len(view.Events)
+	game.loggedEventPrefix = cloneEventViews(view.Events)
 	game.continuingPivotLog = view.Phase == engine.PhaseAwaitingPivot
+}
+
+// sameEventPrefix reports whether a pivot continuation retains its previously logged events.
+func sameEventPrefix(prefix, events []engine.EventView) (same bool) {
+	if len(prefix) > len(events) {
+		return
+	}
+
+	for index := range prefix {
+		if !sameEventView(prefix[index], events[index]) {
+			return
+		}
+	}
+
+	same = true
+	return
+}
+
+// sameEventView compares the public fields needed to identify a previously logged event.
+func sameEventView(first, second engine.EventView) (same bool) {
+	same = first.Kind == second.Kind && first.Actor == second.Actor && first.Move == second.Move && first.Status == second.Status && first.Volatile == second.Volatile && first.VolatileActive == second.VolatileActive && first.Stages == second.Stages
+	if !same {
+		return
+	}
+
+	if first.Target == nil || second.Target == nil {
+		same = first.Target == nil && second.Target == nil
+		return
+	}
+
+	same = *first.Target == *second.Target
+	return
+}
+
+// cloneEventViews detaches event identities retained across pivot pauses.
+func cloneEventViews(events []engine.EventView) (cloned []engine.EventView) {
+	cloned = make([]engine.EventView, len(events))
+	for index, event := range events {
+		cloned[index] = event
+		if event.Target != nil {
+			var target engine.PokemonTarget = *event.Target
+			cloned[index].Target = &target
+		}
+	}
+
+	return
 }
 
 // logOutcome appends the terminal result when a side wins or the battle draws.

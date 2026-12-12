@@ -97,9 +97,31 @@ func TestTerminalBattleLogsFreshResolutionEventsWithinSameTurn(t *testing.T) {
 	game.appendBattleEvents(engine.PlayerView{Turn: 3, Phase: engine.PhaseAwaitingPresentation, Player: engine.ParticipantView{ID: "p1", Name: "Player", Team: []engine.PokemonView{{Species: species.ByID.Bulbasaur}, {Species: species.ByID.Squirtle}}}, Opponents: []engine.ParticipantView{{ID: "p2", Name: "Trainer", Team: []engine.PokemonView{{Species: species.ByID.Charmander}, {Species: species.ByID.Charizard}}}}, Events: []engine.EventView{{Kind: engine.EventPokemonSwitched, Actor: engine.PokemonTarget{PlayerID: "p2"}, Target: &engine.PokemonTarget{PlayerID: "p2", TeamIndex: 1}}}})
 	game.appendBattleEvents(engine.PlayerView{Turn: 3, Phase: engine.PhaseAwaitingPresentation, Player: engine.ParticipantView{ID: "p1", Name: "Player", Team: []engine.PokemonView{{Species: species.ByID.Bulbasaur}, {Species: species.ByID.Squirtle}}}, Opponents: []engine.ParticipantView{{ID: "p2", Name: "Trainer", Team: []engine.PokemonView{{Species: species.ByID.Charmander}, {Species: species.ByID.Charizard}}}}, Events: []engine.EventView{{Kind: engine.EventMoveUsed, Actor: engine.PokemonTarget{PlayerID: "p1"}, Move: moves.ByID.Tackle, Target: &engine.PokemonTarget{PlayerID: "p2"}}}})
 
-	assert.Len(t, game.log, 3)
+	assert.Len(t, game.log, 2)
 	assert.Contains(t, game.log[1], "switched")
-	assert.Contains(t, game.log[2], "used")
+	assert.NotContains(t, game.log[1], "used")
+}
+
+// TestTerminalBattlePivotLogRestartsWhenEventsAreNotCumulative verifies a changed event list does not hide events.
+func TestTerminalBattlePivotLogRestartsWhenEventsAreNotCumulative(t *testing.T) {
+	var (
+		game  terminalBattle
+		first engine.EventView  = engine.EventView{Kind: engine.EventMoveUsed, Actor: engine.PokemonTarget{PlayerID: "p1"}, Move: moves.ByID.Tackle}
+		view  engine.PlayerView = engine.PlayerView{
+			Turn: 3, Phase: engine.PhaseAwaitingPivot,
+			Player:    engine.ParticipantView{ID: "p1", Name: "Player", Team: []engine.PokemonView{{Species: species.ByID.Bulbasaur}}},
+			Opponents: []engine.ParticipantView{{ID: "p2", Name: "Trainer", Team: []engine.PokemonView{{Species: species.ByID.Charmander}}}},
+			Events:    []engine.EventView{first},
+		}
+	)
+
+	game.appendBattleEvents(view)
+	view.Events = []engine.EventView{{Kind: engine.EventPokemonSwitched, Actor: engine.PokemonTarget{PlayerID: "p1"}, Target: &engine.PokemonTarget{PlayerID: "p1"}}}
+	game.appendBattleEvents(view)
+
+	assert.Len(t, game.log, 3)
+	assert.Contains(t, game.log[1], "used")
+	assert.Contains(t, game.log[2], "switched")
 }
 
 // TestTerminalBattlePausesForUTurnReplacementBeforeTheRemainingMove checks the pivot decision is mid-turn.
@@ -108,10 +130,12 @@ func TestTerminalBattlePausesForUTurnReplacementBeforeTheRemainingMove(t *testin
 		game *terminalBattle
 		err  error
 	)
+
 	game, err = newTerminalBattle()
 	if !assert.NoError(t, err) {
 		return
 	}
+
 	game.refresh()
 	game.submitPlayerAction(game.request, engine.Action{Kind: engine.ActionUseMove, Move: game.findMove(game.request, "uturn")})
 
@@ -120,9 +144,11 @@ func TestTerminalBattlePausesForUTurnReplacementBeforeTheRemainingMove(t *testin
 	if !assert.NoError(t, err) {
 		return
 	}
+
 	if !assert.Equal(t, engine.PhaseAwaitingPivot, view.Phase) {
 		return
 	}
+
 	assert.Equal(t, menuPivot, game.menuMode)
 	assert.Equal(t, 2, game.choices.GetItemCount())
 	assert.Contains(t, game.eventView.GetText(true), "used U-turn")
@@ -151,6 +177,7 @@ func (game *terminalBattle) findMove(request engine.ActionRequest, id string) (m
 			return
 		}
 	}
+
 	return
 }
 

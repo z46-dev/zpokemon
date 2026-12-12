@@ -30,6 +30,11 @@ type ReplacementResolver interface {
 	ResolveReplacements(state StateSnapshot, actions []PlayerAction) (resolution Resolution, err error)
 }
 
+// ActionResolver resolves normal actions after a forced replacement presentation.
+type ActionResolver interface {
+	ResolveActions(state StateSnapshot, actions []PlayerAction) (resolution Resolution, err error)
+}
+
 // Now returns the current wall-clock time.
 func (systemClock) Now() (now time.Time) {
 	now = time.Now()

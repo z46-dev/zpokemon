@@ -97,6 +97,11 @@ func (resolver *Resolver) ResolveReplacements(state engine.StateSnapshot, action
 	return
 }
 
+// ResolveActions processes one normal action window following replacement choices.
+func (resolver *Resolver) ResolveActions(state engine.StateSnapshot, actions []engine.PlayerAction) (resolution engine.Resolution, err error) {
+	return resolver.Resolve(state, actions)
+}
+
 // resolveRemaining processes actions in their established turn order until completion or another pivot.
 func (resolver *Resolver) resolveRemaining(state *engine.StateSnapshot, actions []engine.PlayerAction, events *[]engine.Event) (pendingPivot *engine.PokemonTarget, remaining []engine.PlayerAction, err error) {
 	for index, action := range actions {

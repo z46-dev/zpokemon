@@ -112,3 +112,38 @@ func TestActionIsRejectedAtDeadline(t *testing.T) {
 
 	assert.Error(t, err)
 }
+
+// TestPresentationDeadlinePreservesTurnEvents verifies timeout advancement exposes the finished result before clearing it.
+func TestPresentationDeadlinePreservesTurnEvents(t *testing.T) {
+	var (
+		clock  *fakeClock = &fakeClock{now: time.Now()}
+		battle *Battle
+		err    error
+	)
+
+	battle, err = NewBattle(testConfig(clock, TurnResolverFunc(func(state StateSnapshot, actions []PlayerAction) (resolution Resolution, err error) {
+		resolution.State = state
+		resolution.Events = []Event{{Kind: EventMoveUsed, Move: moves.ByID.Tackle}}
+		return
+	})))
+	if !assert.NoError(t, err) {
+		return
+	}
+
+	submitMove(t, battle, "player-one", moves.ByID.Tackle, nil)
+	submitMove(t, battle, "player-two", moves.ByID.Ember, nil)
+	if _, err = battle.resolveTurn(); !assert.NoError(t, err) {
+		return
+	}
+
+	clock.Advance(30 * time.Second)
+	var view PlayerView
+	view, err = battle.AdvanceDeadlinesFor("player-one")
+	if !assert.NoError(t, err) {
+		return
+	}
+
+	assert.Equal(t, PhaseAwaitingActions, view.Phase)
+	assert.Empty(t, view.Events)
+	assert.Equal(t, uint64(2), view.Turn)
+}

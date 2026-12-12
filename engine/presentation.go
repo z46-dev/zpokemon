@@ -144,6 +144,8 @@ func (battle *Battle) expireActions() {
 	result.Deadline = battle.deadline
 	battle.result = &result
 	battle.acknowledgements = make(map[string]bool, len(battle.activePlayerIDs()))
+	battle.requests = nil
+	battle.actions = nil
 }
 
 // advanceAfterPresentation either finishes the battle or starts the next action window.
@@ -153,19 +155,18 @@ func (battle *Battle) advanceAfterPresentation() {
 		battle.requests = nil
 		return
 	}
-
 	battle.actions = nil
 	battle.result = nil
 	battle.acknowledgements = nil
 	battle.continuationActions = nil
 	battle.pivotActor = nil
-	battle.turnEvents = nil
 	if battle.replacementInProgress {
 		battle.replacementInProgress = false
 		battle.startActionWindow(battle.clock.Now())
 		return
 	}
 
+	battle.turnEvents = nil
 	battle.state.Turn++
 	if battle.startReplacementWindow(battle.clock.Now()) {
 		return
