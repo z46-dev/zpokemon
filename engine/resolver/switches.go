@@ -86,6 +86,7 @@ func applySwitches(state *engine.StateSnapshot, actions []engine.PlayerAction, s
 
 		var incoming engine.PokemonTarget = engine.PokemonTarget{SideID: player.SideID, PlayerID: player.ID, TeamIndex: action.Action.SwitchTo}
 		outgoing = &player.Team[action.Actor.TeamIndex]
+		var lunarDancePending bool = outgoing.HP == 0 && outgoing.Volatile.LunarDance
 		outgoing.Stages = moves.StatStages{}
 		outgoing.ToxicTurns = 0
 		outgoing.SubstituteHP = 0
@@ -118,7 +119,40 @@ func applySwitches(state *engine.StateSnapshot, actions []engine.PlayerAction, s
 
 		var copiedIncoming engine.PokemonTarget = incoming
 		*events = append(*events, engine.Event{Kind: engine.EventPokemonSwitched, PlayerID: action.PlayerID, PokemonIndex: action.Actor.TeamIndex, Actor: action.Actor, Target: &copiedIncoming})
+		if lunarDancePending {
+			if err = applyLunarDanceRecovery(&player.Team[action.Action.SwitchTo], incoming, events); err != nil {
+				return
+			}
+		}
+
 		applySwitchInEffects(state, incoming, events)
+	}
+
+	return
+}
+
+// applyLunarDanceRecovery restores the replacement's HP, major status, and all move PP.
+func applyLunarDanceRecovery(pokemon *engine.Pokemon, target engine.PokemonTarget, events *[]engine.Event) (err error) {
+	if err = pokemon.EnsureMovePP(); err != nil {
+		return
+	}
+
+	var recoveredHP int = pokemon.MaxHP - pokemon.HP
+	pokemon.HP = pokemon.MaxHP
+	pokemon.Status = ""
+	pokemon.SleepTurns = 0
+	pokemon.ToxicTurns = 0
+	if recoveredHP > 0 {
+		*events = append(*events, engine.Event{Kind: engine.EventHealed, Actor: target, Target: &target, Move: moves.ByID.Lunardance, Amount: recoveredHP})
+	}
+
+	for index, previousPP := range pokemon.PP {
+		if previousPP.Current >= previousPP.Maximum {
+			continue
+		}
+
+		pokemon.PP[index].Current = previousPP.Maximum
+		*events = append(*events, engine.Event{Kind: engine.EventPPChanged, Actor: target, Target: &target, Move: pokemon.Moves[index], Amount: previousPP.Maximum - previousPP.Current})
 	}
 
 	return
@@ -140,4 +174,35 @@ func applySwitchInEffects(state *engine.StateSnapshot, target engine.PokemonTarg
 
 	var context effectContext = effectContext{state: state, pokemon: pokemon, target: target, events: events}
 	dispatchEffects(effectSwitchIn, &context)
+}
+
+// hasLivingReplacement reports whether the user's side can fill its slot after Lunar Dance.
+func hasLivingReplacement(state *engine.StateSnapshot, actor engine.PokemonTarget) (found bool) {
+	for playerIndex := range state.Players {
+		var player *engine.Player = &state.Players[playerIndex]
+		if player.ID != actor.PlayerID || player.SideID != actor.SideID {
+			continue
+		}
+
+		for teamIndex, pokemon := range player.Team {
+			if pokemon.HP <= 0 {
+				continue
+			}
+
+			var active bool
+			for _, activeIndex := range player.ActiveIndices {
+				if activeIndex == teamIndex {
+					active = true
+					break
+				}
+			}
+
+			if !active {
+				found = true
+				return
+			}
+		}
+	}
+
+	return
 }

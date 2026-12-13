@@ -14,15 +14,21 @@ const (
 	effectSwitchIn effectPhase = iota
 	effectTypeImmunity
 	effectResidual
+	effectPPCost
+	effectPPRecovery
 )
 
 type effectContext struct {
-	state   *engine.StateSnapshot
-	pokemon *engine.Pokemon
-	target  engine.PokemonTarget
-	events  *[]engine.Event
-	move    *moves.Move
-	immune  bool
+	state    *engine.StateSnapshot
+	pokemon  *engine.Pokemon
+	target   engine.PokemonTarget
+	source   engine.PokemonTarget
+	events   *[]engine.Event
+	move     *moves.Move
+	immune   bool
+	ppCost   int
+	restored int
+	itemUsed *items.Item
 }
 
 type effectHandler func(*effectContext)
@@ -38,6 +44,9 @@ var effectRegistry = [...]registeredEffect{
 	{phase: effectSwitchIn, ability: abilities.ByID.Intimidate, handler: applyIntimidate},
 	{phase: effectTypeImmunity, ability: abilities.ByID.Levitate, handler: applyLevitate},
 	{phase: effectResidual, item: items.ByID.Leftovers, handler: applyLeftovers},
+	{phase: effectPPCost, ability: abilities.ByID.Pressure, handler: applyPressure},
+	{phase: effectPPRecovery, item: items.ByID.Leppaberry, handler: applyLeppaBerry},
+	{phase: effectPPRecovery, item: items.ByID.Mysteryberry, handler: applyMysteryBerry},
 }
 
 // dispatchEffects runs registered effects for a phase while respecting suppression state.
@@ -101,5 +110,30 @@ func applyLevitate(context *effectContext) {
 func applyLeftovers(context *effectContext) {
 	if healPokemon(context.pokemon, moves.EffectRatio{Numerator: 1, Denominator: 16}) > 0 {
 		*context.events = append(*context.events, engine.Event{Kind: engine.EventHealed, Actor: context.target, Target: &context.target})
+	}
+}
+
+// applyPressure adds one PP cost when an opponent targets its holder.
+func applyPressure(context *effectContext) {
+	if context.target.SideID != context.source.SideID {
+		context.ppCost++
+	}
+}
+
+// applyLeppaBerry restores up to ten PP after one of the holder's moves is depleted.
+func applyLeppaBerry(context *effectContext) {
+	context.restored = context.pokemon.RestorePP(context.move, 10)
+	if context.restored > 0 {
+		context.itemUsed = context.pokemon.Item
+		context.pokemon.Item = nil
+	}
+}
+
+// applyMysteryBerry restores up to five PP for its historical generation-two effect.
+func applyMysteryBerry(context *effectContext) {
+	context.restored = context.pokemon.RestorePP(context.move, 5)
+	if context.restored > 0 {
+		context.itemUsed = context.pokemon.Item
+		context.pokemon.Item = nil
 	}
 }

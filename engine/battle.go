@@ -130,7 +130,7 @@ func (battle *Battle) startActionWindow(now time.Time) {
 					RequestID: battle.nextRequestID, Turn: battle.state.Turn, PlayerID: player.ID,
 					Actor:    PokemonTarget{SideID: player.SideID, PlayerID: player.ID, TeamIndex: activeIndex},
 					Deadline: battle.deadline, Active: active,
-					Moves: availableMoves(active),
+					Moves: availableMoves(active), Options: moveOptions(active),
 				}
 			)
 

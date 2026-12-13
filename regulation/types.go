@@ -16,6 +16,14 @@ const (
 	StatModeTraditional
 )
 
+// PPMode selects how a move's base PP is converted into battle PP.
+type PPMode uint8
+
+const (
+	PPModeTraditional PPMode = iota + 1
+	PPModeChampions
+)
+
 // Format defines how many Pokémon can be active on each battle side.
 type Format struct {
 	name                 string
@@ -26,6 +34,7 @@ type Format struct {
 type Regulation struct {
 	name                 string
 	statMode             StatMode
+	ppMode               PPMode
 	format               Format
 	sameTypeAttackBonus  float64
 	megaEvolutionEnabled bool

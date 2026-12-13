@@ -25,6 +25,10 @@ func (resolver *Resolver) resolveMove(state *engine.StateSnapshot, action engine
 		return
 	}
 
+	if err = actor.EnsureMovePP(); err != nil {
+		return
+	}
+
 	action.ActorGender = actor.Gender
 	if !moveAllowedByVolatiles(actor, action.Action.Move) {
 		*events = append(*events, eventFor(engine.EventMoveFailed, action, nil, 0))
@@ -64,6 +68,26 @@ func (resolver *Resolver) resolveMove(state *engine.StateSnapshot, action engine
 	if actor.Volatile.Grudge {
 		actor.Volatile.Grudge = false
 		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Target: &action.Actor, Volatile: moves.VolatileGrudge})
+	}
+
+	var targets []engine.PokemonTarget
+	if targets, err = resolver.selectTargets(*state, action, action.Action.Move); err != nil {
+		return
+	}
+
+	if len(targets) == 0 {
+		*events = append(*events, eventFor(engine.EventMoveFailed, action, nil, 0))
+		return
+	}
+
+	var canUseMove bool
+	if canUseMove, err = chargeMovePP(state, actor, action.Actor, action.Action.Move, targets, events); err != nil {
+		return
+	}
+
+	if !canUseMove {
+		*events = append(*events, eventFor(engine.EventMoveFailed, action, nil, 0))
+		return
 	}
 
 	var canAct bool
@@ -138,20 +162,11 @@ func (resolver *Resolver) resolveMove(state *engine.StateSnapshot, action engine
 
 	if move.Category == moves.CategoryStatus {
 		//
-	} else if move.BasePower <= 0 || (move.Category != moves.CategoryPhysical && move.Category != moves.CategorySpecial) {
+	} else if (move.BasePower <= 0 && len(move.Effects.PPBasePower) == 0) || (move.Category != moves.CategoryPhysical && move.Category != moves.CategorySpecial) {
 		err = fmt.Errorf("move %q has unsupported damage category or power", move.Name)
 		return
 	}
 
-	var targets []engine.PokemonTarget
-	if targets, err = resolver.selectTargets(*state, action, move); err != nil {
-		return
-	}
-
-	if len(targets) == 0 {
-		*events = append(*events, eventFor(engine.EventMoveFailed, action, nil, 0))
-		return
-	}
 	var eventStart int = len(*events)
 
 	for _, target := range targets {

@@ -88,7 +88,7 @@ func (battle *Battle) initializeSides(sides []SideConfig, activeCounts []int) (e
 			}
 
 			for teamIndex, build := range config.Team {
-				if player.Team[teamIndex], err = createPokemon(build, battle.regulation.StatMode()); err != nil {
+				if player.Team[teamIndex], err = createPokemon(build, battle.regulation.StatMode(), battle.regulation.PPMode()); err != nil {
 					err = fmt.Errorf("player %q team slot %d: %w", config.ID, teamIndex, err)
 					return
 				}
@@ -148,7 +148,7 @@ func validateRegulation(regulationData *regulation.Regulation, pokemon Pokemon) 
 }
 
 // createPokemon validates a build and calculates its full-health battle state.
-func createPokemon(build PokemonConfig, mode StatMode) (pokemon Pokemon, err error) {
+func createPokemon(build PokemonConfig, mode StatMode, ppMode regulation.PPMode) (pokemon Pokemon, err error) {
 	if build.Species == nil {
 		err = fmt.Errorf("species is required")
 		return
@@ -169,6 +169,11 @@ func createPokemon(build PokemonConfig, mode StatMode) (pokemon Pokemon, err err
 			err = fmt.Errorf("moves must not contain nil entries")
 			return
 		}
+	}
+
+	var pp []MovePP
+	if pp, err = initializeMovePP(build.Moves, build.PPUps, ppMode); err != nil {
+		return
 	}
 
 	var (
@@ -212,7 +217,7 @@ func createPokemon(build PokemonConfig, mode StatMode) (pokemon Pokemon, err err
 
 	pokemon = Pokemon{
 		Species: build.Species, Moves: append([]*moves.Move(nil), build.Moves...), Ability: build.Ability,
-		Item: build.Item, Gender: build.Gender, Level: battleLevel, Nature: nature, StatAlignment: alignment,
+		PP: pp, Item: build.Item, Gender: build.Gender, Level: battleLevel, Nature: nature, StatAlignment: alignment,
 		EVs: build.EVs, IVs: build.IVs, StatPoints: build.StatPoints, Stats: stats,
 		HP: stats.HP, MaxHP: stats.HP,
 	}
@@ -246,6 +251,10 @@ func validatePokemon(pokemon *Pokemon) (err error) {
 			err = fmt.Errorf("moves must not contain nil entries")
 			return
 		}
+	}
+
+	if err = pokemon.EnsureMovePP(); err != nil {
+		return
 	}
 
 	return

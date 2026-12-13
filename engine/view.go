@@ -3,6 +3,7 @@ package engine
 import (
 	"fmt"
 
+	"github.com/z46-dev/zpokemon/dex/items"
 	"github.com/z46-dev/zpokemon/dex/moves"
 	"github.com/z46-dev/zpokemon/dex/species"
 )
@@ -24,22 +25,23 @@ type HealthReading struct {
 
 // PokemonView contains only information this player may see about one combatant.
 type PokemonView struct {
-	Species    *species.Species
-	Level      uint8
-	Health     HealthReading
-	Active     bool
-	Moves      []*moves.Move
-	Status     moves.Status
-	Confused   bool
-	Drowsy     bool
-	Seeded     bool
-	Trapped    bool
-	Rooted     bool
-	AquaRing   bool
-	Nightmared bool
-	SaltCured  bool
-	Stages     moves.StatStages
-	Volatiles  []moves.VolatileStatus
+	Species     *species.Species
+	Level       uint8
+	Health      HealthReading
+	Active      bool
+	Moves       []*moves.Move
+	Status      moves.Status
+	Confused    bool
+	Drowsy      bool
+	Seeded      bool
+	Trapped     bool
+	Rooted      bool
+	AquaRing    bool
+	Nightmared  bool
+	SaltCured   bool
+	Stages      moves.StatStages
+	Volatiles   []moves.VolatileStatus
+	MoveOptions []MoveOption
 }
 
 // ParticipantView contains the visible roster and active slots for one participant.
@@ -59,6 +61,8 @@ type EventView struct {
 	Volatile       moves.VolatileStatus
 	VolatileActive bool
 	Stages         moves.StatStages
+	Amount         int
+	Item           *items.Item
 }
 
 // PlayerView is the sanitized battle view intended for one client.
@@ -125,7 +129,11 @@ func (battle *Battle) viewForLocked(playerID string) (view PlayerView, err error
 		view.WinnerID = battle.result.WinnerID
 		view.Draw = battle.result.Draw
 		for _, event := range battle.result.Events {
-			view.Events = append(view.Events, EventView{Kind: event.Kind, Actor: event.Actor, Move: event.Move, Target: cloneTarget(event.Target), Status: event.Status, Volatile: event.Volatile, VolatileActive: event.VolatileActive, Stages: event.Stages})
+			if event.Kind == EventPPChanged && event.Target != nil && event.Target.SideID != ownPlayer.SideID {
+				continue
+			}
+
+			view.Events = append(view.Events, EventView{Kind: event.Kind, Actor: event.Actor, Move: event.Move, Target: cloneTarget(event.Target), Status: event.Status, Volatile: event.Volatile, VolatileActive: event.VolatileActive, Stages: event.Stages, Amount: event.Amount, Item: event.Item})
 		}
 	}
 
@@ -167,6 +175,7 @@ func participantView(participant Player, viewerSideID string, hideOpponentHealth
 
 		if ownSide {
 			view.Team[index].Moves = append([]*moves.Move(nil), pokemon.Moves...)
+			view.Team[index].MoveOptions = allMoveOptions(pokemon)
 		}
 	}
 

@@ -94,7 +94,7 @@ func clonePokemon(pokemon []Pokemon) (copyOfPokemon []Pokemon) {
 	for index, species := range pokemon {
 		copyOfPokemon[index] = species
 		copyOfPokemon[index].Moves = append([]*moves.Move(nil), species.Moves...)
-		copyOfPokemon[index].OutOfPP = append([]*moves.Move(nil), species.OutOfPP...)
+		copyOfPokemon[index].PP = append([]MovePP(nil), species.PP...)
 	}
 
 	return
@@ -137,6 +137,7 @@ func cloneRequests(requests []ActionRequest) (copies []ActionRequest) {
 		copies[index] = request
 		copies[index].Active = clonePokemon([]Pokemon{request.Active})[0]
 		copies[index].Moves = append([]*moves.Move(nil), request.Moves...)
+		copies[index].Options = append([]MoveOption(nil), request.Options...)
 		copies[index].Switches = append([]int(nil), request.Switches...)
 	}
 

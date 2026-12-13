@@ -14,6 +14,7 @@ import (
 type Builder struct {
 	name                 string
 	statMode             StatMode
+	ppMode               PPMode
 	format               Format
 	sameTypeAttackBonus  float64
 	megaEvolutionEnabled bool
@@ -30,7 +31,14 @@ type Builder struct {
 
 // NewRegulation starts a custom Champions-style ruleset with standard STAB.
 func NewRegulation() (builder *Builder) {
-	builder = &Builder{name: "Custom", statMode: StatModeChampions, format: SinglesFormat(), sameTypeAttackBonus: 1.5}
+	builder = &Builder{name: "Custom", statMode: StatModeChampions, ppMode: PPModeChampions, format: SinglesFormat(), sameTypeAttackBonus: 1.5}
+	return
+}
+
+// SetPPMode selects the format-specific calculation for each move's maximum PP.
+func (builder *Builder) SetPPMode(mode PPMode) (updated *Builder) {
+	builder.ppMode = mode
+	updated = builder
 	return
 }
 
@@ -153,6 +161,13 @@ func (builder *Builder) Build() (regulation *Regulation, err error) {
 		return
 	}
 
+	switch builder.ppMode {
+	case PPModeChampions, PPModeTraditional:
+	default:
+		err = fmt.Errorf("regulation has an invalid PP mode")
+		return
+	}
+
 	if math.IsNaN(builder.sameTypeAttackBonus) || math.IsInf(builder.sameTypeAttackBonus, 0) || builder.sameTypeAttackBonus < 0 {
 		err = fmt.Errorf("same-type attack bonus must be finite and nonnegative")
 		return
@@ -206,7 +221,7 @@ func (builder *Builder) Build() (regulation *Regulation, err error) {
 	}
 
 	regulation = &Regulation{
-		name: builder.name, statMode: builder.statMode, format: cloneFormat(builder.format), sameTypeAttackBonus: builder.sameTypeAttackBonus,
+		name: builder.name, statMode: builder.statMode, ppMode: builder.ppMode, format: cloneFormat(builder.format), sameTypeAttackBonus: builder.sameTypeAttackBonus,
 		megaEvolutionEnabled: builder.megaEvolutionEnabled,
 		hideOpponentHealth:   builder.hideOpponentHealth,
 		whitelistedSpecies:   whitelistedSpecies, blacklistedSpecies: blacklistedSpecies,

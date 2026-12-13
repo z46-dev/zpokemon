@@ -7,6 +7,7 @@ import (
 	"github.com/z46-dev/zpokemon/dex/moves"
 	"github.com/z46-dev/zpokemon/dex/natures"
 	"github.com/z46-dev/zpokemon/dex/species"
+	"github.com/z46-dev/zpokemon/regulation"
 )
 
 // TestCalculateTraditionalStats matches the published level 78 Garchomp example.
@@ -48,7 +49,7 @@ func TestCreatePokemonNormalizesChampionsLevel(t *testing.T) {
 			Species: species.ByID.Bulbasaur,
 			Moves:   []*moves.Move{moves.ByID.Tackle},
 			Level:   level,
-		}, StatModeChampions); !assert.NoError(t, err) {
+		}, StatModeChampions, regulation.PPModeChampions); !assert.NoError(t, err) {
 			return
 		}
 
@@ -73,7 +74,7 @@ func TestCreatePokemonKeepsTraditionalLevel(t *testing.T) {
 		Species: species.ByID.Bulbasaur,
 		Moves:   []*moves.Move{moves.ByID.Tackle},
 		Level:   1,
-	}, StatModeTraditional); !assert.NoError(t, err) {
+	}, StatModeTraditional, regulation.PPModeTraditional); !assert.NoError(t, err) {
 		return
 	}
 
@@ -81,7 +82,7 @@ func TestCreatePokemonKeepsTraditionalLevel(t *testing.T) {
 		Species: species.ByID.Bulbasaur,
 		Moves:   []*moves.Move{moves.ByID.Tackle},
 		Level:   50,
-	}, StatModeTraditional); !assert.NoError(t, err) {
+	}, StatModeTraditional, regulation.PPModeTraditional); !assert.NoError(t, err) {
 		return
 	}
 

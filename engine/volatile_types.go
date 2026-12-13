@@ -41,6 +41,7 @@ type VolatileState struct {
 	Imprison        bool
 	LaserFocus      bool
 	LaserFocusTurns uint8
+	LunarDance      bool
 	LockedMove      *moves.Move
 	LockedTurns     uint8
 	LockedMoveUses  uint8

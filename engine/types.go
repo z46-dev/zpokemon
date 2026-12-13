@@ -30,7 +30,7 @@ type Pokemon struct {
 	Item     *items.Item
 	Gender   Gender
 	Volatile VolatileState
-	OutOfPP  []*moves.Move
+	PP       []MovePP
 	// Level is the effective battle level; Champions battles normalize it to 50.
 	Level  uint8
 	Nature *natures.Nature
@@ -77,6 +77,8 @@ type Pokemon struct {
 type PokemonConfig struct {
 	Species *species.Species
 	Moves   []*moves.Move
+	// PPUps configures zero to three PP Ups per move, aligned with Moves.
+	PPUps   []uint8
 	Ability *abilities.Ability
 	Item    *items.Item
 	Gender  Gender
@@ -139,7 +141,20 @@ type ActionRequest struct {
 	Deadline  time.Time
 	Active    Pokemon
 	Moves     []*moves.Move
+	Options   []MoveOption
 	Switches  []int
+}
+
+// MovePP stores one move slot's current and maximum battle PP.
+type MovePP struct {
+	Current int
+	Maximum int
+}
+
+// MoveOption pairs a legal move with the PP information needed to select it.
+type MoveOption struct {
+	Move *moves.Move
+	PP   MovePP
 }
 
 // ActionResponse carries a structured choice for one request.
@@ -173,6 +188,7 @@ type Event struct {
 	Volatile       moves.VolatileStatus
 	VolatileActive bool
 	Stages         moves.StatStages
+	Item           *items.Item
 }
 
 // Resolution is the complete state and event output of resolving one turn.
@@ -288,4 +304,7 @@ const (
 	EventVolatileChanged      EventKind  = "volatile-changed"
 	EventConfusionDamage      EventKind  = "confusion-damage"
 	EventProtectionDamage     EventKind  = "protection-damage"
+	EventRecoilDamage         EventKind  = "recoil-damage"
+	EventPPChanged            EventKind  = "pp-changed"
+	EventItemConsumed         EventKind  = "item-consumed"
 )

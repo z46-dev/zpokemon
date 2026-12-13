@@ -54,6 +54,15 @@ func (resolver *Resolver) damage(attacker, defender engine.Pokemon, move *moves.
 	}
 
 	var basePower int = move.BasePower
+	if len(move.Effects.PPBasePower) > 0 {
+		var remainingPP int
+		if movePP, found := attacker.MovePPFor(move); found {
+			remainingPP = movePP.Current
+		}
+
+		basePower = move.Effects.PPBasePower[min(remainingPP, len(move.Effects.PPBasePower)-1)]
+	}
+
 	if move == moves.ByID.Spitup {
 		basePower *= int(attacker.Volatile.Stockpile)
 	}
@@ -76,8 +85,9 @@ func (resolver *Resolver) damage(attacker, defender engine.Pokemon, move *moves.
 	}
 
 	var (
-		base      int = (((2*int(attacker.Level)/5 + 2) * basePower * attack / defense) / 50) + 2
-		variation int
+		typelessStruggle bool = move == moves.ByID.Struggle
+		base             int  = (((2*int(attacker.Level)/5 + 2) * basePower * attack / defense) / 50) + 2
+		variation        int
 	)
 
 	if variation, err = resolver.randomIntn(16); err != nil {
@@ -90,10 +100,12 @@ func (resolver *Resolver) damage(attacker, defender engine.Pokemon, move *moves.
 	}
 
 	var sameType bool
-	for _, element := range attacker.Species.Types {
-		if element == move.Type {
-			sameType = true
-			break
+	if !typelessStruggle {
+		for _, element := range attacker.Species.Types {
+			if element == move.Type {
+				sameType = true
+				break
+			}
 		}
 	}
 
@@ -103,7 +115,9 @@ func (resolver *Resolver) damage(attacker, defender engine.Pokemon, move *moves.
 
 	var effectContext effectContext = effectContext{pokemon: &defender, move: move}
 	dispatchEffects(effectTypeImmunity, &effectContext)
-	if move.Type == types.Ground && (defender.MagnetRiseTurns > 0 || defender.TelekinesisTurns > 0 || effectContext.immune) {
+	if typelessStruggle {
+		effectiveness = 1
+	} else if move.Type == types.Ground && (defender.MagnetRiseTurns > 0 || defender.TelekinesisTurns > 0 || effectContext.immune) {
 		effectiveness = 0
 	} else {
 		var defendingTypes []types.Type = defender.Species.Types

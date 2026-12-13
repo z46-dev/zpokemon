@@ -20,28 +20,30 @@ type (
 	}
 
 	moveData struct {
-		Number        int             `json:"num"`
-		Accuracy      json.RawMessage `json:"accuracy"`
-		BasePower     int             `json:"basePower"`
-		Category      string          `json:"category"`
-		IsNonstandard string          `json:"isNonstandard"`
-		Name          string          `json:"name"`
-		PP            int             `json:"pp"`
-		Priority      int             `json:"priority"`
-		CritRatio     int             `json:"critRatio"`
-		Target        string          `json:"target"`
-		Type          string          `json:"type"`
-		Flags         map[string]int  `json:"flags"`
-		Boosts        map[string]int  `json:"boosts"`
-		Status        string          `json:"status"`
-		Volatile      string          `json:"volatileStatus"`
-		Heal          []int           `json:"heal"`
-		Drain         []int           `json:"drain"`
-		Recoil        []int           `json:"recoil"`
-		MultiHit      json.RawMessage `json:"multihit"`
-		Self          effectData      `json:"self"`
-		Secondary     effectData      `json:"secondary"`
-		Secondaries   []effectData    `json:"secondaries"`
+		Number         int             `json:"num"`
+		Accuracy       json.RawMessage `json:"accuracy"`
+		BasePower      int             `json:"basePower"`
+		Category       string          `json:"category"`
+		IsNonstandard  string          `json:"isNonstandard"`
+		Name           string          `json:"name"`
+		PP             int             `json:"pp"`
+		Priority       int             `json:"priority"`
+		CritRatio      int             `json:"critRatio"`
+		Target         string          `json:"target"`
+		Type           string          `json:"type"`
+		Flags          map[string]int  `json:"flags"`
+		Boosts         map[string]int  `json:"boosts"`
+		Status         string          `json:"status"`
+		Volatile       string          `json:"volatileStatus"`
+		Heal           []int           `json:"heal"`
+		Drain          []int           `json:"drain"`
+		Recoil         []int           `json:"recoil"`
+		PPEffect       ppEffectData    `json:"zpokemon"`
+		StruggleRecoil bool            `json:"struggleRecoil"`
+		MultiHit       json.RawMessage `json:"multihit"`
+		Self           effectData      `json:"self"`
+		Secondary      effectData      `json:"secondary"`
+		Secondaries    []effectData    `json:"secondaries"`
 	}
 
 	effectData struct {
@@ -61,6 +63,13 @@ type (
 		ShowdownData json.RawMessage
 	}
 )
+
+type ppEffectData struct {
+	Drain         int   `json:"drain"`
+	BasePowerByPP []int `json:"basePowerByPP"`
+	RestoreAll    bool  `json:"restoreAll"`
+	SelfFaint     bool  `json:"selfFaint"`
+}
 
 // Generates move records and constants from the full Showdown move table.
 func main() {

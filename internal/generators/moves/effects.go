@@ -23,6 +23,11 @@ func decodeEffects(data moveData) (effects dexmoves.MoveEffects, err error) {
 	effects.SelfStatus = dexmoves.Status(data.Self.Status)
 	effects.VolatileStatus = dexmoves.VolatileStatus(data.Volatile)
 	effects.SelfVolatile = dexmoves.VolatileStatus(data.Self.Volatile)
+	effects.PPDrain = data.PPEffect.Drain
+	effects.PPBasePower = append([]int(nil), data.PPEffect.BasePowerByPP...)
+	effects.RestoreAllPP = data.PPEffect.RestoreAll
+	effects.SelfFaint = data.PPEffect.SelfFaint
+	effects.StruggleRecoil = data.StruggleRecoil
 	if effects.Heal, err = decodeRatio(data.Heal); err != nil {
 		return
 	}
@@ -194,6 +199,30 @@ func effectsExpression(effects dexmoves.MoveEffects) (expression string) {
 
 	if effects.Recoil != (dexmoves.EffectRatio{}) {
 		fields = append(fields, "Recoil: "+ratioExpression(effects.Recoil))
+	}
+
+	if effects.PPDrain != 0 {
+		fields = append(fields, fmt.Sprintf("PPDrain: %d", effects.PPDrain))
+	}
+
+	if len(effects.PPBasePower) > 0 {
+		var powers []string
+		for _, power := range effects.PPBasePower {
+			powers = append(powers, fmt.Sprintf("%d", power))
+		}
+		fields = append(fields, "PPBasePower: []int{"+strings.Join(powers, ", ")+"}")
+	}
+
+	if effects.RestoreAllPP {
+		fields = append(fields, "RestoreAllPP: true")
+	}
+
+	if effects.SelfFaint {
+		fields = append(fields, "SelfFaint: true")
+	}
+	
+	if effects.StruggleRecoil {
+		fields = append(fields, "StruggleRecoil: true")
 	}
 
 	if effects.MultiHit != (dexmoves.MultiHitRange{}) {

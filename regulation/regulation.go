@@ -19,6 +19,12 @@ func (regulation *Regulation) StatMode() (mode StatMode) {
 	return
 }
 
+// PPMode returns the move PP rules selected for this regulation.
+func (regulation *Regulation) PPMode() (mode PPMode) {
+	mode = regulation.ppMode
+	return
+}
+
 // Format returns a detached copy of the active-slot format.
 func (regulation *Regulation) Format() (format Format) {
 	format = cloneFormat(regulation.format)

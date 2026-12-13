@@ -80,8 +80,23 @@ func (resolver *Resolver) applyDamagingMove(state *engine.StateSnapshot, actor, 
 		Critical: wasCritical,
 	})
 
+	if move.Effects.PPDrain > 0 && defender.LastMove != nil {
+		if err = drainMovePP(defender, target, action.Actor, defender.LastMove, move.Effects.PPDrain, events); err != nil {
+			return
+		}
+	}
+
 	if hpDamage > 0 {
 		resolver.applyDrainAndRecoil(actor, action, hpDamage, events)
+	}
+
+	if move.Effects.StruggleRecoil && hpDamage > 0 {
+		var recoil int = min(max(1, actor.MaxHP/4), actor.HP)
+		actor.HP -= recoil
+		*events = append(*events, engine.Event{Kind: engine.EventRecoilDamage, Actor: action.Actor, Move: move, Target: &action.Actor, Amount: recoil})
+		if actor.HP == 0 {
+			*events = append(*events, engine.Event{Kind: engine.EventPokemonFainted, Actor: action.Actor, Target: &action.Actor})
+		}
 	}
 
 	if defender.HP == 0 {
@@ -90,8 +105,14 @@ func (resolver *Resolver) applyDamagingMove(state *engine.StateSnapshot, actor, 
 			actor.HP = 0
 			*events = append(*events, engine.Event{Kind: engine.EventPokemonFainted, Actor: target, Target: &action.Actor})
 		}
+
 		if defender.Volatile.Grudge {
-			actor.OutOfPP = append(actor.OutOfPP, move)
+			var actorPP engine.MovePP
+			if actorPP, _ = actor.MovePPFor(move); actorPP.Current > 0 {
+				if err = drainMovePP(actor, action.Actor, target, move, actorPP.Current, events); err != nil {
+					return
+				}
+			}
 		}
 	}
 
@@ -104,6 +125,7 @@ func (resolver *Resolver) applyDamagingMove(state *engine.StateSnapshot, actor, 
 	if err = resolver.applyDamagingEffects(state, actor, defender, action, target, events); err != nil {
 		return
 	}
+
 	return
 }
 

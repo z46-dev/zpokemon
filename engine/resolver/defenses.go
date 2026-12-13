@@ -130,8 +130,20 @@ func validateMoveEffects(move *moves.Move) (err error) {
 			return
 		}
 
-		if move.Effects.Boosts == (moves.StatStages{}) && move.Effects.SelfBoosts == (moves.StatStages{}) && move.Effects.Status == "" && move.Effects.SelfStatus == "" && move.Effects.Heal == (moves.EffectRatio{}) && move.Effects.VolatileStatus == "" && move.Effects.SelfVolatile == "" {
+		if move.Effects.Boosts == (moves.StatStages{}) && move.Effects.SelfBoosts == (moves.StatStages{}) && move.Effects.Status == "" && move.Effects.SelfStatus == "" && move.Effects.Heal == (moves.EffectRatio{}) && move.Effects.VolatileStatus == "" && move.Effects.SelfVolatile == "" && move.Effects.PPDrain == 0 && !move.Effects.SelfFaint {
 			err = fmt.Errorf("status move %q has no supported effects", move.Name)
+			return
+		}
+	}
+
+	if move.Effects.PPDrain < 0 || (move.Effects.RestoreAllPP && !move.Effects.SelfFaint) || (len(move.Effects.PPBasePower) > 0 && len(move.Effects.PPBasePower) != 5) {
+		err = fmt.Errorf("move %q has invalid PP effect data", move.Name)
+		return
+	}
+
+	for _, power := range move.Effects.PPBasePower {
+		if power <= 0 {
+			err = fmt.Errorf("move %q has invalid PP-based power %d", move.Name, power)
 			return
 		}
 	}

@@ -55,6 +55,11 @@ type MoveEffects struct {
 	Heal           EffectRatio
 	Drain          EffectRatio
 	Recoil         EffectRatio
+	PPDrain        int
+	PPBasePower    []int
+	RestoreAllPP   bool
+	SelfFaint      bool
+	StruggleRecoil bool
 	MultiHit       MultiHitRange
 	Secondaries    []SecondaryEffect
 }

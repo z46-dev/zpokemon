@@ -22,6 +22,19 @@ func (resolver *Resolver) applyStatusMove(state *engine.StateSnapshot, action en
 		return
 	}
 
+	if move.Effects.SelfFaint {
+		if !hasLivingReplacement(state, action.Actor) {
+			*events = append(*events, eventFor(engine.EventMoveFailed, action, &target, 0))
+			return
+		}
+
+		*events = append(*events, eventFor(engine.EventMoveUsed, action, &target, 0))
+		actor.Volatile.LunarDance = move.Effects.RestoreAllPP
+		actor.HP = 0
+		*events = append(*events, engine.Event{Kind: engine.EventPokemonFainted, Actor: action.Actor, Target: &action.Actor})
+		return
+	}
+
 	if move.ID == moves.ByID.Curse.ID {
 		if speciesHasType(actor, types.Ghost) {
 			if actor.HP <= actor.MaxHP/2 {
@@ -128,6 +141,29 @@ func (resolver *Resolver) applyStatusMove(state *engine.StateSnapshot, action en
 	}
 
 	if actor.Volatile.HealBlockTurns > 0 && move.Effects.Heal != (moves.EffectRatio{}) {
+		changed = true
+	}
+
+	if move.Effects.PPDrain > 0 {
+		if defender.LastMove == nil {
+			*events = append(*events, eventFor(engine.EventMoveFailed, action, &target, 0))
+			return
+		}
+
+		var (
+			targetMovePP engine.MovePP
+			found        bool
+		)
+
+		if targetMovePP, found = defender.MovePPFor(defender.LastMove); !found || targetMovePP.Current == 0 {
+			*events = append(*events, eventFor(engine.EventMoveFailed, action, &target, 0))
+			return
+		}
+
+		if err = drainMovePP(defender, target, action.Actor, defender.LastMove, move.Effects.PPDrain, events); err != nil {
+			return
+		}
+
 		changed = true
 	}
 

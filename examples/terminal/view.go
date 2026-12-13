@@ -170,6 +170,14 @@ func formatEvent(view engine.PlayerView, event engine.EventView) (line string) {
 		line = fmt.Sprintf("%s's move was blocked", actorName)
 	case engine.EventHealed:
 		line = fmt.Sprintf("%s restored HP", actorName)
+	case engine.EventPPChanged:
+		if event.Amount > 0 {
+			line = fmt.Sprintf("%s restored %d PP to %s", actorName, event.Amount, event.Move.Name)
+		} else {
+			line = fmt.Sprintf("%s lost %d PP from %s", targetName, -event.Amount, event.Move.Name)
+		}
+	case engine.EventItemConsumed:
+		line = fmt.Sprintf("%s consumed %s", actorName, event.Item.Name)
 	case engine.EventProtected:
 		if event.Volatile == moves.VolatileEndure {
 			line = fmt.Sprintf("%s braced itself to endure a hit", actorName)
@@ -196,6 +204,8 @@ func formatEvent(view engine.PlayerView, event engine.EventView) (line string) {
 		line = fmt.Sprintf("%s hurt itself in confusion", actorName)
 	case engine.EventProtectionDamage:
 		line = fmt.Sprintf("%s was hurt by %s", actorName, string(event.Volatile))
+	case engine.EventRecoilDamage:
+		line = fmt.Sprintf("%s was hurt by recoil", actorName)
 	default:
 		line = string(event.Kind)
 	}
