@@ -42,11 +42,31 @@ Status meanings:
 
 ## Abilities and items
 
+The fixed catalog goalpost is every entry in the checked-in dex source data,
+including nonstandard and past-generation records. The manifests currently cover
+322 abilities and 587 items. Every item remains in scope regardless of category;
+the manifest tags the 93 Mega Stones and 35 Z-Crystals separately. Catalog data
+does not count as implemented battle behavior.
+
+| Catalog | Entries | Implemented | Data only | Manifest |
+| --- | ---: | ---: | ---: | --- |
+| Abilities | 322 | 10 | 312 | [ability-coverage.csv](ability-coverage.csv) |
+| Items | 587 | 10 | 577 | [item-coverage.csv](item-coverage.csv) |
+
 | Feature family | Status | Coverage / known limits |
 | --- | --- | --- |
-| Abilities | Partial | Intimidate, Levitate, and Pressure have runtime handlers; most catalog abilities are data only. See `engine/resolver/ability_item_effects_test.go`, `engine/resolver/pp_test.go`. |
-| Held items | Partial | Leftovers, Leppa Berry, and Mystery Berry have runtime handlers; most catalog items are data only. See `engine/resolver/ability_item_effects_test.go`, `engine/resolver/pp_test.go`. |
+| Abilities | Partial | Intimidate, Levitate, Pressure, Limber, Insomnia, Vital Spirit, Immunity, Water Veil, Magma Armor, and Own Tempo have runtime handlers; per-entry status and test references are in the ability manifest. |
+| Items | Partial | Leftovers, PP berries, and status cure berries have runtime handlers; per-entry status and test references are in the item manifest. Mega Stones and Z-Crystals are cataloged but do not yet have battle behavior. |
 | Ability/item suppression and interaction ordering | Partial | Gastro Acid and Embargo suppression are handled for registered effects; broader suppression and ordering rules remain. |
+
+The first status-effect batch uses shared hooks for major-status immunity,
+confusion immunity, major-status berries, and confusion berries. Focused cases
+cover each immunity family and each targeted status berry, plus Lum, Persim, and
+Embargo suppression in `engine/resolver/status_ability_item_test.go`.
+
+The manifest drift test at `internal/generators/coverage/manifest_test.go`
+requires a row for every source catalog ID and rejects duplicate or stale IDs.
+When a dex catalog is refreshed, add a row for each new ID in the same change.
 
 ## Team and rules
 

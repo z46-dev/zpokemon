@@ -16,6 +16,10 @@ const (
 	effectResidual
 	effectPPCost
 	effectPPRecovery
+	effectStatusImmunity
+	effectVolatileImmunity
+	effectStatusApplied
+	effectVolatileApplied
 )
 
 type effectContext struct {
@@ -25,6 +29,8 @@ type effectContext struct {
 	source   engine.PokemonTarget
 	events   *[]engine.Event
 	move     *moves.Move
+	status   moves.Status
+	volatile moves.VolatileStatus
 	immune   bool
 	ppCost   int
 	restored int
@@ -47,6 +53,21 @@ var effectRegistry = [...]registeredEffect{
 	{phase: effectPPCost, ability: abilities.ByID.Pressure, handler: applyPressure},
 	{phase: effectPPRecovery, item: items.ByID.Leppaberry, handler: applyLeppaBerry},
 	{phase: effectPPRecovery, item: items.ByID.Mysteryberry, handler: applyMysteryBerry},
+	{phase: effectStatusImmunity, ability: abilities.ByID.Limber, handler: applyStatusImmunity},
+	{phase: effectStatusImmunity, ability: abilities.ByID.Insomnia, handler: applyStatusImmunity},
+	{phase: effectStatusImmunity, ability: abilities.ByID.Vitalspirit, handler: applyStatusImmunity},
+	{phase: effectStatusImmunity, ability: abilities.ByID.Immunity, handler: applyStatusImmunity},
+	{phase: effectStatusImmunity, ability: abilities.ByID.Waterveil, handler: applyStatusImmunity},
+	{phase: effectStatusImmunity, ability: abilities.ByID.Magmaarmor, handler: applyStatusImmunity},
+	{phase: effectVolatileImmunity, ability: abilities.ByID.Owntempo, handler: applyConfusionImmunity},
+	{phase: effectStatusApplied, item: items.ByID.Cheriberry, handler: applyStatusBerry},
+	{phase: effectStatusApplied, item: items.ByID.Chestoberry, handler: applyStatusBerry},
+	{phase: effectStatusApplied, item: items.ByID.Pechaberry, handler: applyStatusBerry},
+	{phase: effectStatusApplied, item: items.ByID.Rawstberry, handler: applyStatusBerry},
+	{phase: effectStatusApplied, item: items.ByID.Aspearberry, handler: applyStatusBerry},
+	{phase: effectStatusApplied, item: items.ByID.Lumberry, handler: applyStatusBerry},
+	{phase: effectVolatileApplied, item: items.ByID.Lumberry, handler: applyConfusionBerry},
+	{phase: effectVolatileApplied, item: items.ByID.Persimberry, handler: applyConfusionBerry},
 }
 
 // dispatchEffects runs registered effects for a phase while respecting suppression state.
@@ -136,4 +157,77 @@ func applyMysteryBerry(context *effectContext) {
 		context.itemUsed = context.pokemon.Item
 		context.pokemon.Item = nil
 	}
+}
+
+// applyStatusImmunity blocks the major status matched by a defensive ability.
+func applyStatusImmunity(context *effectContext) {
+	switch context.pokemon.Ability {
+	case abilities.ByID.Limber:
+		context.immune = context.status == moves.StatusParalysis
+	case abilities.ByID.Insomnia, abilities.ByID.Vitalspirit:
+		context.immune = context.status == moves.StatusSleep
+	case abilities.ByID.Immunity:
+		context.immune = context.status == moves.StatusPoison || context.status == moves.StatusToxic
+	case abilities.ByID.Waterveil:
+		context.immune = context.status == moves.StatusBurn
+	case abilities.ByID.Magmaarmor:
+		context.immune = context.status == moves.StatusFreeze
+	}
+}
+
+// applyConfusionImmunity blocks confusion for a holder with Own Tempo.
+func applyConfusionImmunity(context *effectContext) {
+	context.immune = context.volatile == moves.VolatileConfusion
+}
+
+// applyStatusBerry cures the major status assigned to its matching held berry.
+func applyStatusBerry(context *effectContext) {
+	if context.status == "" || !statusBerryMatches(context.pokemon.Item, context.status) {
+		return
+	}
+
+	var consumed *items.Item = context.pokemon.Item
+	context.pokemon.Status = ""
+	context.pokemon.SleepTurns = 0
+	context.pokemon.ToxicTurns = 0
+	context.pokemon.Item = nil
+	*context.events = append(*context.events,
+		engine.Event{Kind: engine.EventStatusChanged, Actor: context.target, Target: &context.target},
+		engine.Event{Kind: engine.EventItemConsumed, Actor: context.target, Target: &context.target, Item: consumed},
+	)
+}
+
+// statusBerryMatches reports whether a status berry cures the applied condition.
+func statusBerryMatches(item *items.Item, status moves.Status) (matches bool) {
+	switch item {
+	case items.ByID.Cheriberry:
+		matches = status == moves.StatusParalysis
+	case items.ByID.Chestoberry:
+		matches = status == moves.StatusSleep
+	case items.ByID.Pechaberry:
+		matches = status == moves.StatusPoison || status == moves.StatusToxic
+	case items.ByID.Rawstberry:
+		matches = status == moves.StatusBurn
+	case items.ByID.Aspearberry:
+		matches = status == moves.StatusFreeze
+	case items.ByID.Lumberry:
+		matches = status != ""
+	}
+
+	return
+}
+
+// applyConfusionBerry cures confusion and consumes Lum or Persim Berry.
+func applyConfusionBerry(context *effectContext) {
+	if context.volatile != moves.VolatileConfusion || context.pokemon.ConfusionTurns == 0 {
+		return
+	}
+
+	var consumed *items.Item = context.pokemon.Item
+	context.pokemon.ConfusionTurns = 0
+	context.pokemon.Item = nil
+	*context.events = append(*context.events,
+		engine.Event{Kind: engine.EventVolatileChanged, Actor: context.target, Target: &context.target, Volatile: moves.VolatileConfusion},
+		engine.Event{Kind: engine.EventItemConsumed, Actor: context.target, Target: &context.target, Item: consumed},
+	)
 }

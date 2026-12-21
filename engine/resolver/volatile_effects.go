@@ -22,6 +22,13 @@ func (resolver *Resolver) applyVolatileStatus(state *engine.StateSnapshot, targe
 
 	switch status {
 	case moves.VolatileConfusion:
+		var context effectContext = effectContext{pokemon: target, volatile: status}
+		dispatchEffects(effectVolatileImmunity, &context)
+
+		if context.immune {
+			return
+		}
+
 		if target.ConfusionTurns > 0 {
 			return
 		}
@@ -34,8 +41,11 @@ func (resolver *Resolver) applyVolatileStatus(state *engine.StateSnapshot, targe
 		if target.ConfusionTurns, err = durationForRoll(durationRoll, 2, 3, 4, 5); err != nil {
 			return
 		}
+
 		applied = true
 		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Volatile: status, VolatileActive: true})
+		context.target, context.events = targetRef, events
+		dispatchEffects(effectVolatileApplied, &context)
 	case moves.VolatileMinimize:
 		if target.Volatile.Minimized {
 			return

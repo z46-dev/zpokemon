@@ -40,11 +40,22 @@ func (resolver *Resolver) applyMajorStatus(state *engine.StateSnapshot, target *
 
 	applied = true
 	*events = append(*events, engine.Event{Kind: engine.EventStatusChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Status: status})
+
+	var context effectContext = effectContext{pokemon: target, target: targetRef, status: status, events: events}
+	dispatchEffects(effectStatusApplied, &context)
 	return
 }
 
 // statusImmune reports type immunities for the supported major status conditions.
 func statusImmune(pokemon *engine.Pokemon, status moves.Status, moveType types.Type) (immune bool) {
+	var context effectContext = effectContext{pokemon: pokemon, status: status}
+	dispatchEffects(effectStatusImmunity, &context)
+
+	if context.immune {
+		immune = true
+		return
+	}
+
 	for _, pokemonType := range pokemon.Species.Types {
 		switch status {
 		case moves.StatusBurn:
@@ -57,6 +68,7 @@ func statusImmune(pokemon *engine.Pokemon, status moves.Status, moveType types.T
 			immune = immune || pokemonType == types.Poison || pokemonType == types.Steel
 		}
 	}
+
 	return
 }
 
