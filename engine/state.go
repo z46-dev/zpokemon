@@ -71,6 +71,7 @@ func (battle *Battle) activePlayerIDs() (playerIDs []string) {
 // cloneState copies mutable team and move slices while preserving immutable dex pointers.
 func cloneState(state StateSnapshot) (copyOfState StateSnapshot) {
 	copyOfState.Turn = state.Turn
+	copyOfState.Field = state.Field
 	copyOfState.Sides = make([]Side, len(state.Sides))
 	for index, side := range state.Sides {
 		copyOfState.Sides[index] = side

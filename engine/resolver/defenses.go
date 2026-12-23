@@ -130,7 +130,7 @@ func validateMoveEffects(move *moves.Move) (err error) {
 			return
 		}
 
-		if move.Effects.Boosts == (moves.StatStages{}) && move.Effects.SelfBoosts == (moves.StatStages{}) && move.Effects.Status == "" && move.Effects.SelfStatus == "" && move.Effects.Heal == (moves.EffectRatio{}) && move.Effects.VolatileStatus == "" && move.Effects.SelfVolatile == "" && move.Effects.PPDrain == 0 && !move.Effects.SelfFaint {
+		if move.Effects.Boosts == (moves.StatStages{}) && move.Effects.SelfBoosts == (moves.StatStages{}) && move.Effects.Status == "" && move.Effects.SelfStatus == "" && move.Effects.Heal == (moves.EffectRatio{}) && move.Effects.VolatileStatus == "" && move.Effects.SelfVolatile == "" && move.Effects.PPDrain == 0 && move.Effects.Weather == moves.WeatherNone && move.Effects.Terrain == moves.TerrainNone && !move.Effects.SelfFaint {
 			err = fmt.Errorf("status move %q has no supported effects", move.Name)
 			return
 		}

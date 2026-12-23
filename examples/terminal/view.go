@@ -178,6 +178,20 @@ func formatEvent(view engine.PlayerView, event engine.EventView) (line string) {
 		}
 	case engine.EventItemConsumed:
 		line = fmt.Sprintf("%s consumed %s", actorName, event.Item.Name)
+	case engine.EventFieldChanged:
+		if event.WeatherChanged {
+			if event.Weather == moves.WeatherNone {
+				line = "The weather cleared"
+			} else {
+				line = fmt.Sprintf("The weather became %s", event.Weather)
+			}
+		} else if event.TerrainChanged {
+			if event.Terrain == moves.TerrainNone {
+				line = "The terrain faded"
+			} else {
+				line = fmt.Sprintf("The terrain became %s", event.Terrain)
+			}
+		}
 	case engine.EventProtected:
 		if event.Volatile == moves.VolatileEndure {
 			line = fmt.Sprintf("%s braced itself to endure a hit", actorName)
@@ -190,9 +204,14 @@ func formatEvent(view engine.PlayerView, event engine.EventView) (line string) {
 		line = fmt.Sprintf("%s's substitute broke", targetName)
 	case engine.EventResidualDamage:
 		var cause string = strings.ToUpper(string(event.Status))
+		if event.Weather != moves.WeatherNone {
+			cause = string(event.Weather)
+		}
+
 		if event.Volatile != "" {
 			cause = string(event.Volatile)
 		}
+
 		line = fmt.Sprintf("%s was hurt by %s", targetName, cause)
 	case engine.EventVolatileChanged:
 		if event.VolatileActive {

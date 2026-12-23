@@ -20,6 +20,8 @@ const (
 	effectVolatileImmunity
 	effectStatusApplied
 	effectVolatileApplied
+	effectWeatherSet
+	effectTerrainSet
 )
 
 type effectContext struct {
@@ -68,6 +70,17 @@ var effectRegistry = [...]registeredEffect{
 	{phase: effectStatusApplied, item: items.ByID.Lumberry, handler: applyStatusBerry},
 	{phase: effectVolatileApplied, item: items.ByID.Lumberry, handler: applyConfusionBerry},
 	{phase: effectVolatileApplied, item: items.ByID.Persimberry, handler: applyConfusionBerry},
+	{phase: effectWeatherSet, ability: abilities.ByID.Drizzle, handler: applyWeatherSetter},
+	{phase: effectWeatherSet, ability: abilities.ByID.Drought, handler: applyWeatherSetter},
+	{phase: effectWeatherSet, ability: abilities.ByID.Sandstream, handler: applyWeatherSetter},
+	{phase: effectWeatherSet, ability: abilities.ByID.Snowwarning, handler: applyWeatherSetter},
+	{phase: effectWeatherSet, ability: abilities.ByID.Desolateland, handler: applyWeatherSetter},
+	{phase: effectWeatherSet, ability: abilities.ByID.Primordialsea, handler: applyWeatherSetter},
+	{phase: effectWeatherSet, ability: abilities.ByID.Deltastream, handler: applyWeatherSetter},
+	{phase: effectTerrainSet, ability: abilities.ByID.Electricsurge, handler: applyTerrainSetter},
+	{phase: effectTerrainSet, ability: abilities.ByID.Grassysurge, handler: applyTerrainSetter},
+	{phase: effectTerrainSet, ability: abilities.ByID.Mistysurge, handler: applyTerrainSetter},
+	{phase: effectTerrainSet, ability: abilities.ByID.Psychicsurge, handler: applyTerrainSetter},
 }
 
 // dispatchEffects runs registered effects for a phase while respecting suppression state.
@@ -230,4 +243,14 @@ func applyConfusionBerry(context *effectContext) {
 		engine.Event{Kind: engine.EventVolatileChanged, Actor: context.target, Target: &context.target, Volatile: moves.VolatileConfusion},
 		engine.Event{Kind: engine.EventItemConsumed, Actor: context.target, Target: &context.target, Item: consumed},
 	)
+}
+
+// applyWeatherSetter runs a weather-setting ability when its holder enters battle.
+func applyWeatherSetter(context *effectContext) {
+	applyWeatherAbility(context.state, context.pokemon, context.target, context.events)
+}
+
+// applyTerrainSetter runs a terrain-setting ability when its holder enters battle.
+func applyTerrainSetter(context *effectContext) {
+	applyTerrainAbility(context.state, context.pokemon, context.target, context.events)
 }

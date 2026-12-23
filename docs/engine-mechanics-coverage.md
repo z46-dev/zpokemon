@@ -28,8 +28,8 @@ Status meanings:
 | --- | --- | --- |
 | Major status conditions | Partial | Burn, poison, toxic, paralysis, sleep, and freeze behavior is implemented; verify all generation/format differences. |
 | Volatile conditions | Partial | Many move-applied volatiles have lifecycle handling; keep individual effects tracked as they are completed. See `engine/resolver/volatile*_test.go`. |
-| Weather | Not started | |
-| Terrain | Not started | |
+| Weather | Partial | Independent field state, duration and priority, move setters, starting weather abilities, primal overrides, rain/sun damage, sand/hail residuals, snow Defense, strong winds, and weather rocks are implemented. Further ability interactions and format details remain. See `engine/resolver/field_test.go`. |
+| Terrain | Partial | Independent concurrent terrain state, duration and priority, move/surge setters, grounded checks, damage/healing/status effects, Psychic Terrain priority blocking, and Terrain Extender are implemented. Further ability interactions and format details remain. See `engine/resolver/field_test.go`. |
 | Side conditions and rooms | Partial | A subset is implemented; inventory and audit remaining effects. |
 
 ## Move mechanics
@@ -50,19 +50,25 @@ does not count as implemented battle behavior.
 
 | Catalog | Entries | Implemented | Data only | Manifest |
 | --- | ---: | ---: | ---: | --- |
-| Abilities | 322 | 10 | 312 | [ability-coverage.csv](ability-coverage.csv) |
-| Items | 587 | 10 | 577 | [item-coverage.csv](item-coverage.csv) |
+| Abilities | 322 | 21 | 301 | [ability-coverage.csv](ability-coverage.csv) |
+| Items | 587 | 15 | 572 | [item-coverage.csv](item-coverage.csv) |
 
 | Feature family | Status | Coverage / known limits |
 | --- | --- | --- |
-| Abilities | Partial | Intimidate, Levitate, Pressure, Limber, Insomnia, Vital Spirit, Immunity, Water Veil, Magma Armor, and Own Tempo have runtime handlers; per-entry status and test references are in the ability manifest. |
-| Items | Partial | Leftovers, PP berries, and status cure berries have runtime handlers; per-entry status and test references are in the item manifest. Mega Stones and Z-Crystals are cataloged but do not yet have battle behavior. |
+| Abilities | Partial | Intimidate, Levitate, Pressure, status defenses, weather setters, and terrain setters have runtime handlers; per-entry status and test references are in the ability manifest. |
+| Items | Partial | Leftovers, PP berries, status cure berries, weather rocks, and Terrain Extender have runtime handlers; per-entry status and test references are in the item manifest. Mega Stones and Z-Crystals are cataloged but do not yet have battle behavior. |
 | Ability/item suppression and interaction ordering | Partial | Gastro Acid and Embargo suppression are handled for registered effects; broader suppression and ordering rules remain. |
 
 The first status-effect batch uses shared hooks for major-status immunity,
 confusion immunity, major-status berries, and confusion berries. Focused cases
 cover each immunity family and each targeted status berry, plus Lum, Persim, and
 Embargo suppression in `engine/resolver/status_ability_item_test.go`.
+
+Weather and terrain are independent members of `engine.FieldState`, so both
+can remain active at once. Their priorities and finite timers are stored
+separately; primal weather uses a higher priority and ends when its source
+switches out. Battle initialization applies starting weather and terrain
+abilities before opening the first action window.
 
 The manifest drift test at `internal/generators/coverage/manifest_test.go`
 requires a row for every source catalog ID and rejects duplicate or stale IDs.

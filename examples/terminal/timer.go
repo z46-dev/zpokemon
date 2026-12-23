@@ -96,6 +96,14 @@ func (game *terminalBattle) updateTimerText() {
 		text += "   Enemy HP: exact"
 	}
 
+	if view.Field.Weather != "" {
+		text += fmt.Sprintf("   Weather: %s (%d)", view.Field.Weather, view.Field.WeatherTurns)
+	}
+
+	if view.Field.Terrain != "" {
+		text += fmt.Sprintf("   Terrain: %s (%d)", view.Field.Terrain, view.Field.TerrainTurns)
+	}
+
 	game.timerView.SetText(text)
 }
 

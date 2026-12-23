@@ -104,6 +104,13 @@ func NewBattle(config Config) (battle *Battle, err error) {
 		}
 	}
 
+	if initializer, supportsInitialization := config.Resolver.(BattleInitializer); supportsInitialization {
+		if battle.state, err = initializer.Initialize(battle.state); err != nil {
+			battle = nil
+			return
+		}
+	}
+
 	battle.startActionWindow(config.Clock.Now())
 	return
 }

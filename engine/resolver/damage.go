@@ -10,7 +10,7 @@ import (
 )
 
 // damage calculates standard base damage, random variation, STAB, and type effectiveness.
-func (resolver *Resolver) damage(attacker, defender engine.Pokemon, move *moves.Move) (amount int, effectiveness float64, critical bool, err error) {
+func (resolver *Resolver) damage(state *engine.StateSnapshot, attacker, defender engine.Pokemon, move *moves.Move) (amount int, effectiveness float64, critical bool, err error) {
 	var attack, defense int
 	switch move.Category {
 	case moves.CategoryPhysical:
@@ -49,14 +49,23 @@ func (resolver *Resolver) damage(attacker, defender engine.Pokemon, move *moves.
 
 	attack = modifiedStat(attack, attackStage)
 	defense = modifiedStat(defense, defenseStage)
+	if state.Field.Weather.Kind == moves.WeatherSnow && move.Category == moves.CategoryPhysical && speciesHasType(&defender, types.Ice) {
+		defense = defense * 3 / 2
+	}
+
 	if attacker.Status == moves.StatusBurn && move.Category == moves.CategoryPhysical {
 		attack /= 2
 	}
 
 	var basePower int = move.BasePower
 	if len(move.Effects.PPBasePower) > 0 {
-		var remainingPP int
-		if movePP, found := attacker.MovePPFor(move); found {
+		var (
+			remainingPP int
+			movePP      engine.MovePP
+			found       bool
+		)
+
+		if movePP, found = attacker.MovePPFor(move); found {
 			remainingPP = movePP.Current
 		}
 
@@ -82,6 +91,38 @@ func (resolver *Resolver) damage(attacker, defender engine.Pokemon, move *moves.
 	if attacker.Volatile.HelpingHand {
 		basePower = basePower * 3 / 2
 		attacker.Volatile.HelpingHand = false
+	}
+
+	if state.Field.Weather.Kind == moves.WeatherSun || state.Field.Weather.Kind == moves.WeatherHarshSun {
+		if move.Type == types.Fire {
+			basePower = basePower * 3 / 2
+		} else if move.Type == types.Water {
+			basePower /= 2
+		}
+	}
+
+	if state.Field.Weather.Kind == moves.WeatherRain || state.Field.Weather.Kind == moves.WeatherHeavyRain {
+		if move.Type == types.Water {
+			basePower = basePower * 3 / 2
+		} else if move.Type == types.Fire {
+			basePower /= 2
+		}
+	}
+
+	if state.Field.Terrain.Kind == moves.TerrainElectric && isGrounded(&attacker) && move.Type == types.Electric {
+		basePower = basePower * 13 / 10
+	}
+
+	if state.Field.Terrain.Kind == moves.TerrainGrassy && isGrounded(&attacker) && move.Type == types.Grass {
+		basePower = basePower * 13 / 10
+	}
+
+	if state.Field.Terrain.Kind == moves.TerrainPsychic && isGrounded(&attacker) && move.Type == types.Psychic {
+		basePower = basePower * 13 / 10
+	}
+
+	if state.Field.Terrain.Kind == moves.TerrainGrassy && isGrounded(&defender) && (move == moves.ByID.Earthquake || move == moves.ByID.Bulldoze || move == moves.ByID.Magnitude) {
+		basePower /= 2
 	}
 
 	var (
@@ -150,10 +191,34 @@ func (resolver *Resolver) damage(attacker, defender engine.Pokemon, move *moves.
 		} else if effectiveness, err = types.Effectiveness(move.Type, defendingTypes...); err != nil {
 			return
 		}
+
+		if state.Field.Weather.Kind == moves.WeatherStrongWinds && speciesHasType(&defender, types.Flying) && effectiveness > 1 {
+			var withoutFlying []types.Type = withoutType(defendingTypes, types.Flying)
+			if len(withoutFlying) == 0 {
+				withoutFlying = []types.Type{types.Normal}
+			}
+
+			var flyingNeutralized float64
+			if flyingNeutralized, err = types.Effectiveness(move.Type, withoutFlying...); err != nil {
+				return
+			}
+
+			if flyingNeutralized < effectiveness {
+				effectiveness = flyingNeutralized
+			}
+		}
+	}
+
+	if state.Field.Terrain.Kind == moves.TerrainMisty && isGrounded(&defender) && move.Type == types.Dragon {
+		effectiveness *= 0.5
 	}
 
 	if move.Type == types.Fire && defender.Tarred {
 		effectiveness *= 2
+	}
+
+	if (state.Field.Weather.Kind == moves.WeatherHarshSun && move.Type == types.Water) || (state.Field.Weather.Kind == moves.WeatherHeavyRain && move.Type == types.Fire) {
+		effectiveness = 0
 	}
 
 	if effectiveness == 0 {

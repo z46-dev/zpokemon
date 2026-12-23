@@ -9,6 +9,11 @@ import (
 
 // selectTargets resolves self, explicit, single-foe, and all-adjacent-foe target modes.
 func (resolver *Resolver) selectTargets(state engine.StateSnapshot, action engine.PlayerAction, move *moves.Move) (targets []engine.PokemonTarget, err error) {
+	if move.Effects.Weather != moves.WeatherNone || move.Effects.Terrain != moves.TerrainNone {
+		targets = append(targets, action.Actor)
+		return
+	}
+
 	if move.Target == moves.TargetSelf {
 		targets = append(targets, action.Actor)
 		return

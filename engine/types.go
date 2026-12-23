@@ -115,6 +115,32 @@ type StateSnapshot struct {
 	Turn    uint64
 	Sides   []Side
 	Players []Player
+	Field   FieldState
+}
+
+// FieldState stores weather and terrain independently so both can be active together.
+type FieldState struct {
+	Weather     WeatherState
+	Terrain     TerrainState
+	Initialized bool
+}
+
+// WeatherState stores the active weather, its remaining turns, and override priority.
+type WeatherState struct {
+	Kind          moves.Weather
+	Turns         uint8
+	Priority      int
+	Source        PokemonTarget
+	SourceAbility *abilities.Ability
+}
+
+// TerrainState stores the active terrain, its remaining turns, and override priority.
+type TerrainState struct {
+	Kind          moves.Terrain
+	Turns         uint8
+	Priority      int
+	Source        PokemonTarget
+	SourceAbility *abilities.Ability
 }
 
 // PokemonTarget identifies a combatant by side, participant, and team slot.
@@ -189,6 +215,10 @@ type Event struct {
 	VolatileActive bool
 	Stages         moves.StatStages
 	Item           *items.Item
+	Weather        moves.Weather
+	Terrain        moves.Terrain
+	WeatherChanged bool
+	TerrainChanged bool
 }
 
 // Resolution is the complete state and event output of resolving one turn.
@@ -307,4 +337,5 @@ const (
 	EventRecoilDamage         EventKind  = "recoil-damage"
 	EventPPChanged            EventKind  = "pp-changed"
 	EventItemConsumed         EventKind  = "item-consumed"
+	EventFieldChanged         EventKind  = "field-changed"
 )

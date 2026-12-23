@@ -21,6 +21,21 @@ func applyResidualDamage(state *engine.StateSnapshot, events *[]engine.Event) {
 				continue
 			}
 
+			var target engine.PokemonTarget = engine.PokemonTarget{SideID: player.SideID, PlayerID: player.ID, TeamIndex: teamIndex}
+			if state.Field.Weather.Kind == moves.WeatherSandstorm && !sandstormImmune(pokemon) {
+				applyWeatherResidualHit(pokemon, target, max(1, pokemon.MaxHP/16), state.Field.Weather.Kind, events)
+				if pokemon.HP <= 0 {
+					continue
+				}
+			}
+
+			if state.Field.Weather.Kind == moves.WeatherHail && !speciesHasType(pokemon, types.Ice) {
+				applyWeatherResidualHit(pokemon, target, max(1, pokemon.MaxHP/16), state.Field.Weather.Kind, events)
+				if pokemon.HP <= 0 {
+					continue
+				}
+			}
+
 			var residual int
 			switch pokemon.Status {
 			case moves.StatusBurn:
@@ -34,7 +49,6 @@ func applyResidualDamage(state *engine.StateSnapshot, events *[]engine.Event) {
 				}
 			}
 
-			var target engine.PokemonTarget = engine.PokemonTarget{SideID: player.SideID, PlayerID: player.ID, TeamIndex: teamIndex}
 			if residual > 0 {
 				applyResidualHit(pokemon, target, residual, pokemon.Status, "", events)
 				if pokemon.HP == 0 {
@@ -111,7 +125,7 @@ func applyResidualDamage(state *engine.StateSnapshot, events *[]engine.Event) {
 				}
 			}
 
-			if pokemon.AquaRing || pokemon.Ingrained {
+			if pokemon.AquaRing || pokemon.Ingrained || (state.Field.Terrain.Kind == moves.TerrainGrassy && isGrounded(pokemon)) {
 				if healPokemonAmount(pokemon, max(1, pokemon.MaxHP/16)) > 0 {
 					*events = append(*events, engine.Event{Kind: engine.EventHealed, Actor: target, Target: &target})
 				}
@@ -121,6 +135,22 @@ func applyResidualDamage(state *engine.StateSnapshot, events *[]engine.Event) {
 			dispatchEffects(effectResidual, &context)
 		}
 	}
+}
+
+// applyWeatherResidualHit applies field chip damage and identifies its weather in the event.
+func applyWeatherResidualHit(pokemon *engine.Pokemon, target engine.PokemonTarget, amount int, weather moves.Weather, events *[]engine.Event) {
+	var damage int = min(amount, pokemon.HP)
+	pokemon.HP -= damage
+	*events = append(*events, engine.Event{Kind: engine.EventResidualDamage, Actor: target, Target: &target, Amount: damage, Weather: weather})
+	if pokemon.HP == 0 {
+		*events = append(*events, engine.Event{Kind: engine.EventPokemonFainted, Actor: target, Target: &target})
+	}
+}
+
+// sandstormImmune reports whether a type or ability prevents sand damage.
+func sandstormImmune(pokemon *engine.Pokemon) (immune bool) {
+	immune = speciesHasType(pokemon, types.Rock) || speciesHasType(pokemon, types.Ground) || speciesHasType(pokemon, types.Steel)
+	return
 }
 
 // applyResidualHit subtracts a capped residual hit and emits a faint event when needed.

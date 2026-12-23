@@ -167,6 +167,19 @@ func (resolver *Resolver) resolveMove(state *engine.StateSnapshot, action engine
 		return
 	}
 
+	if move.Effects.Weather != moves.WeatherNone || move.Effects.Terrain != moves.TerrainNone {
+		if applyFieldMove(state, actor, action, events) {
+			*events = append(*events, eventFor(engine.EventMoveUsed, action, nil, 0))
+			if move.Effects.SelfSwitch && canPivot(*state, action.Actor) {
+				pivot = true
+			}
+		} else {
+			*events = append(*events, eventFor(engine.EventMoveFailed, action, nil, 0))
+		}
+
+		return
+	}
+
 	var eventStart int = len(*events)
 
 	for _, target := range targets {
@@ -184,8 +197,14 @@ func (resolver *Resolver) resolveMove(state *engine.StateSnapshot, action engine
 			return
 		}
 
+		if state.Field.Terrain.Kind == moves.TerrainPsychic && move.Priority > 0 && target != action.Actor && isGrounded(defender) {
+			*events = append(*events, eventFor(engine.EventMoveBlocked, action, &target, 0))
+			continue
+		}
+
 		if move.Category == moves.CategoryStatus && target != action.Actor && defender.Volatile.MagicCoat && move.Flags.Has(moves.FlagReflectable) {
 			defender.Volatile.MagicCoat = false
+
 			var reflectedAction engine.PlayerAction = action
 			reflectedAction.PlayerID = target.PlayerID
 			reflectedAction.Actor = target
@@ -239,6 +258,7 @@ func (resolver *Resolver) resolveMove(state *engine.StateSnapshot, action engine
 	if move == moves.ByID.Spitup {
 		actor.Volatile.Stockpile = 0
 	}
+
 	if move == moves.ByID.Uturn && moveUsedSince(*events, eventStart, action.Actor, move) && canPivot(*state, action.Actor) {
 		pivot = true
 		return

@@ -30,7 +30,7 @@ func (resolver *Resolver) applyDamagingMove(state *engine.StateSnapshot, actor, 
 			critical   bool
 		)
 
-		if damage, multiplier, critical, err = resolver.damage(*actor, *defender, move); err != nil {
+		if damage, multiplier, critical, err = resolver.damage(state, *actor, *defender, move); err != nil {
 			return
 		}
 

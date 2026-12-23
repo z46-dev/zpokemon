@@ -28,6 +28,18 @@ func decodeEffects(data moveData) (effects dexmoves.MoveEffects, err error) {
 	effects.RestoreAllPP = data.PPEffect.RestoreAll
 	effects.SelfFaint = data.PPEffect.SelfFaint
 	effects.StruggleRecoil = data.StruggleRecoil
+	if effects.SelfSwitch, err = decodeSelfSwitch(data.SelfSwitch); err != nil {
+		return
+	}
+
+	if effects.Weather, err = decodeWeather(data.Weather); err != nil {
+		return
+	}
+
+	if effects.Terrain, err = decodeTerrain(data.Terrain); err != nil {
+		return
+	}
+
 	if effects.Heal, err = decodeRatio(data.Heal); err != nil {
 		return
 	}
@@ -220,9 +232,21 @@ func effectsExpression(effects dexmoves.MoveEffects) (expression string) {
 	if effects.SelfFaint {
 		fields = append(fields, "SelfFaint: true")
 	}
-	
+
 	if effects.StruggleRecoil {
 		fields = append(fields, "StruggleRecoil: true")
+	}
+
+	if effects.Weather != dexmoves.WeatherNone {
+		fields = append(fields, fmt.Sprintf("Weather: Weather(%q)", effects.Weather))
+	}
+
+	if effects.Terrain != dexmoves.TerrainNone {
+		fields = append(fields, fmt.Sprintf("Terrain: Terrain(%q)", effects.Terrain))
+	}
+
+	if effects.SelfSwitch {
+		fields = append(fields, "SelfSwitch: true")
 	}
 
 	if effects.MultiHit != (dexmoves.MultiHitRange{}) {
@@ -268,5 +292,65 @@ func stagesExpression(stages dexmoves.StatStages) (expression string) {
 // ratioExpression writes a generated fraction literal.
 func ratioExpression(ratio dexmoves.EffectRatio) (expression string) {
 	expression = fmt.Sprintf("EffectRatio{Numerator: %d, Denominator: %d}", ratio.Numerator, ratio.Denominator)
+	return
+}
+
+// decodeWeather normalizes Showdown move weather names into the shared enum.
+func decodeWeather(source string) (weather dexmoves.Weather, err error) {
+	switch strings.ToLower(source) {
+	case "":
+		weather = dexmoves.WeatherNone
+	case "raindance":
+		weather = dexmoves.WeatherRain
+	case "sunnyday":
+		weather = dexmoves.WeatherSun
+	case "sandstorm":
+		weather = dexmoves.WeatherSandstorm
+	case "hail":
+		weather = dexmoves.WeatherHail
+	case "snowscape":
+		weather = dexmoves.WeatherSnow
+	default:
+		err = fmt.Errorf("unsupported weather %q", source)
+	}
+
+	return
+}
+
+// decodeTerrain normalizes Showdown terrain names into the shared enum.
+func decodeTerrain(source string) (terrain dexmoves.Terrain, err error) {
+	switch strings.ToLower(source) {
+	case "":
+		terrain = dexmoves.TerrainNone
+	case "electricterrain":
+		terrain = dexmoves.TerrainElectric
+	case "grassyterrain":
+		terrain = dexmoves.TerrainGrassy
+	case "mistyterrain":
+		terrain = dexmoves.TerrainMisty
+	case "psychicterrain":
+		terrain = dexmoves.TerrainPsychic
+	default:
+		err = fmt.Errorf("unsupported terrain %q", source)
+	}
+
+	return
+}
+
+// decodeSelfSwitch accepts Showdown's boolean and named self-switch forms.
+func decodeSelfSwitch(source json.RawMessage) (enabled bool, err error) {
+	if len(source) == 0 {
+		return
+	}
+
+	if err = json.Unmarshal(source, &enabled); err == nil {
+		return
+	}
+
+	var mode string
+	if err = json.Unmarshal(source, &mode); err == nil {
+		enabled = mode != ""
+	}
+
 	return
 }

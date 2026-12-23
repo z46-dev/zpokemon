@@ -14,7 +14,7 @@ func (resolver *Resolver) applyMajorStatus(state *engine.StateSnapshot, target *
 		return
 	}
 
-	if status == "" || target.Status != "" || statusImmune(target, status, moveType) {
+	if status == "" || target.Status != "" || terrainPreventsStatus(state, targetRef, status) || statusImmune(target, status, moveType) {
 		return
 	}
 
@@ -43,6 +43,20 @@ func (resolver *Resolver) applyMajorStatus(state *engine.StateSnapshot, target *
 
 	var context effectContext = effectContext{pokemon: target, target: targetRef, status: status, events: events}
 	dispatchEffects(effectStatusApplied, &context)
+	return
+}
+
+// terrainPreventsStatus reports whether the target's grounded terrain blocks this condition.
+func terrainPreventsStatus(state *engine.StateSnapshot, target engine.PokemonTarget, status moves.Status) (blocked bool) {
+	if state.Field.Terrain.Kind != moves.TerrainMisty && !(state.Field.Terrain.Kind == moves.TerrainElectric && status == moves.StatusSleep) {
+		return
+	}
+
+	var pokemon *engine.Pokemon
+	if pokemon, _ = activePokemon(state, target); pokemon != nil {
+		blocked = isGrounded(pokemon)
+	}
+
 	return
 }
 

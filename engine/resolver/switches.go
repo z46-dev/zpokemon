@@ -86,7 +86,9 @@ func applySwitches(state *engine.StateSnapshot, actions []engine.PlayerAction, s
 
 		var incoming engine.PokemonTarget = engine.PokemonTarget{SideID: player.SideID, PlayerID: player.ID, TeamIndex: action.Action.SwitchTo}
 		outgoing = &player.Team[action.Actor.TeamIndex]
+
 		var lunarDancePending bool = outgoing.HP == 0 && outgoing.Volatile.LunarDance
+		clearPermanentFieldOnSwitch(state, action.Actor, events)
 		outgoing.Stages = moves.StatStages{}
 		outgoing.ToxicTurns = 0
 		outgoing.SubstituteHP = 0

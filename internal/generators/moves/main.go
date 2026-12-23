@@ -35,6 +35,9 @@ type (
 		Boosts         map[string]int  `json:"boosts"`
 		Status         string          `json:"status"`
 		Volatile       string          `json:"volatileStatus"`
+		Weather        string          `json:"weather"`
+		Terrain        string          `json:"terrain"`
+		SelfSwitch     json.RawMessage `json:"selfSwitch"`
 		Heal           []int           `json:"heal"`
 		Drain          []int           `json:"drain"`
 		Recoil         []int           `json:"recoil"`

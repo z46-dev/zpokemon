@@ -63,12 +63,25 @@ type EventView struct {
 	Stages         moves.StatStages
 	Amount         int
 	Item           *items.Item
+	Weather        moves.Weather
+	Terrain        moves.Terrain
+	WeatherChanged bool
+	TerrainChanged bool
+}
+
+// FieldView exposes field conditions without setter priority or source internals.
+type FieldView struct {
+	Weather      moves.Weather
+	WeatherTurns uint8
+	Terrain      moves.Terrain
+	TerrainTurns uint8
 }
 
 // PlayerView is the sanitized battle view intended for one client.
 type PlayerView struct {
 	Turn         uint64
 	Phase        Phase
+	Field        FieldView
 	Player       ParticipantView
 	Allies       []ParticipantView
 	Opponents    []ParticipantView
@@ -105,6 +118,11 @@ func (battle *Battle) viewForLocked(playerID string) (view PlayerView, err error
 
 	view.Turn = battle.state.Turn
 	view.Phase = battle.phase
+	view.Field = FieldView{
+		Weather: battle.state.Field.Weather.Kind, WeatherTurns: battle.state.Field.Weather.Turns,
+		Terrain: battle.state.Field.Terrain.Kind, TerrainTurns: battle.state.Field.Terrain.Turns,
+	}
+
 	view.Player = participantView(*ownPlayer, ownPlayer.SideID, battle.regulation.HidesOpponentHealth())
 	for _, participant := range battle.state.Players {
 		if participant.ID == playerID {
@@ -133,7 +151,7 @@ func (battle *Battle) viewForLocked(playerID string) (view PlayerView, err error
 				continue
 			}
 
-			view.Events = append(view.Events, EventView{Kind: event.Kind, Actor: event.Actor, Move: event.Move, Target: cloneTarget(event.Target), Status: event.Status, Volatile: event.Volatile, VolatileActive: event.VolatileActive, Stages: event.Stages, Amount: event.Amount, Item: event.Item})
+			view.Events = append(view.Events, EventView{Kind: event.Kind, Actor: event.Actor, Move: event.Move, Target: cloneTarget(event.Target), Status: event.Status, Volatile: event.Volatile, VolatileActive: event.VolatileActive, Stages: event.Stages, Amount: event.Amount, Item: event.Item, Weather: event.Weather, Terrain: event.Terrain, WeatherChanged: event.WeatherChanged, TerrainChanged: event.TerrainChanged})
 		}
 	}
 

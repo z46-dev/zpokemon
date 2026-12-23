@@ -15,6 +15,12 @@ type Status string
 // VolatileStatus identifies a temporary move effect attached to a combatant.
 type VolatileStatus string
 
+// Weather identifies a battle-wide atmosphere condition.
+type Weather string
+
+// Terrain identifies an active grounded battle surface.
+type Terrain string
+
 // StatStages stores integer stage changes for battle stats and accuracy.
 type StatStages struct {
 	Attack, Defense, SpecialAttack, SpecialDefense int
@@ -60,6 +66,9 @@ type MoveEffects struct {
 	RestoreAllPP   bool
 	SelfFaint      bool
 	StruggleRecoil bool
+	Weather        Weather
+	Terrain        Terrain
+	SelfSwitch     bool
 	MultiHit       MultiHitRange
 	Secondaries    []SecondaryEffect
 }
@@ -71,6 +80,23 @@ const (
 	StatusPoison    Status = "psn"
 	StatusToxic     Status = "tox"
 	StatusSleep     Status = "slp"
+)
+
+const (
+	WeatherNone        Weather = ""
+	WeatherRain        Weather = "rain"
+	WeatherSun         Weather = "sun"
+	WeatherSandstorm   Weather = "sandstorm"
+	WeatherHail        Weather = "hail"
+	WeatherSnow        Weather = "snow"
+	WeatherHarshSun    Weather = "harsh-sun"
+	WeatherHeavyRain   Weather = "heavy-rain"
+	WeatherStrongWinds Weather = "strong-winds"
+	TerrainNone        Terrain = ""
+	TerrainElectric    Terrain = "electric"
+	TerrainGrassy      Terrain = "grassy"
+	TerrainMisty       Terrain = "misty"
+	TerrainPsychic     Terrain = "psychic"
 )
 
 type (

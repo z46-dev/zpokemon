@@ -17,6 +17,12 @@ func (resolver *Resolver) Resolve(state engine.StateSnapshot, actions []engine.P
 	}
 
 	resolution.State = state
+	if !resolution.State.Field.Initialized {
+		if resolution.State, err = resolver.Initialize(resolution.State); err != nil {
+			return
+		}
+	}
+
 	resetTurnConditions(&resolution.State)
 
 	var (
@@ -123,9 +129,12 @@ func (resolver *Resolver) resolveRemaining(state *engine.StateSnapshot, actions 
 func (resolver *Resolver) finishTurn(resolution *engine.Resolution) (err error) {
 	clearFlinch(&resolution.State)
 	applyResidualDamage(&resolution.State, &resolution.Events)
+	advanceFieldTimers(&resolution.State, &resolution.Events)
+
 	if err = resolver.tickVolatileStatuses(&resolution.State, &resolution.Events); err != nil {
 		return
 	}
+
 	resolver.setWinner(resolution)
 	return
 }

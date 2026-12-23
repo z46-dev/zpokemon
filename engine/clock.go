@@ -25,6 +25,11 @@ type TurnResumer interface {
 	Resume(state StateSnapshot, switchAction PlayerAction, actions []PlayerAction) (resolution Resolution, err error)
 }
 
+// BattleInitializer applies one-time battle-start mechanics after teams are built.
+type BattleInitializer interface {
+	Initialize(state StateSnapshot) (initialized StateSnapshot, err error)
+}
+
 // ReplacementResolver applies mandatory switches without advancing the turn's effects.
 type ReplacementResolver interface {
 	ResolveReplacements(state StateSnapshot, actions []PlayerAction) (resolution Resolution, err error)
