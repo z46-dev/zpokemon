@@ -41,30 +41,30 @@ func (resolver *Resolver) moveHits(state *engine.StateSnapshot, attacker, defend
 	if !itemSuppressed(attacker) && attacker.Item == items.ByID.Zoomlens && defender.ActedThisTurn {
 		accuracy = min(100, accuracy*120/100)
 	}
-	
+
 	if attacker.Item == items.ByID.Micleberry && attacker.HP*4 <= attacker.MaxHP && !itemSuppressed(attacker) {
 		accuracy = min(100, accuracy*6/5)
-	
+
 		var consumed *items.Item = removeHeldItem(attacker)
 		*events = append(*events, engine.Event{Kind: engine.EventItemConsumed, Actor: actor, Target: &actor, Item: consumed})
 	}
-	
+
 	if !abilitySuppressed(defender) && defender.Ability == abilities.ByID.Tangledfeet && defender.ConfusionTurns > 0 {
 		accuracy /= 2
 	}
-	
+
 	if !abilitySuppressed(defender) && defender.Ability == abilities.ByID.Wonderskin && move.Category == moves.CategoryStatus {
 		accuracy = min(accuracy, 50)
 	}
-	
+
 	if sideHasAbility(state, actor.SideID, abilities.ByID.Victorystar) {
 		accuracy = min(100, accuracy*11/10)
 	}
-	
+
 	if !abilitySuppressed(defender) && (defender.Ability == abilities.ByID.Sandveil && effectiveWeather(state) == moves.WeatherSandstorm || defender.Ability == abilities.ByID.Snowcloak && (effectiveWeather(state) == moves.WeatherSnow || effectiveWeather(state) == moves.WeatherHail)) {
 		accuracy = accuracy * 4 / 5
 	}
-	
+
 	hit = accuracyRoll < accuracy
 	return
 }
