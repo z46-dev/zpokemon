@@ -22,21 +22,28 @@ const (
 	effectVolatileApplied
 	effectWeatherSet
 	effectTerrainSet
+	effectDamageModifier
+	effectDamageFinal
 )
 
 type effectContext struct {
-	state    *engine.StateSnapshot
-	pokemon  *engine.Pokemon
-	target   engine.PokemonTarget
-	source   engine.PokemonTarget
-	events   *[]engine.Event
-	move     *moves.Move
-	status   moves.Status
-	volatile moves.VolatileStatus
-	immune   bool
-	ppCost   int
-	restored int
-	itemUsed *items.Item
+	state               *engine.StateSnapshot
+	pokemon             *engine.Pokemon
+	target              engine.PokemonTarget
+	source              engine.PokemonTarget
+	events              *[]engine.Event
+	move                *moves.Move
+	status              moves.Status
+	volatile            moves.VolatileStatus
+	immune              bool
+	ppCost              int
+	restored            int
+	itemUsed            *items.Item
+	attackMultiplier    float64
+	defenseMultiplier   float64
+	basePowerMultiplier float64
+	attacking           bool
+	effectiveness       float64
 }
 
 type effectHandler func(*effectContext)
@@ -46,41 +53,6 @@ type registeredEffect struct {
 	ability *abilities.Ability
 	item    *items.Item
 	handler effectHandler
-}
-
-var effectRegistry = [...]registeredEffect{
-	{phase: effectSwitchIn, ability: abilities.ByID.Intimidate, handler: applyIntimidate},
-	{phase: effectTypeImmunity, ability: abilities.ByID.Levitate, handler: applyLevitate},
-	{phase: effectResidual, item: items.ByID.Leftovers, handler: applyLeftovers},
-	{phase: effectPPCost, ability: abilities.ByID.Pressure, handler: applyPressure},
-	{phase: effectPPRecovery, item: items.ByID.Leppaberry, handler: applyLeppaBerry},
-	{phase: effectPPRecovery, item: items.ByID.Mysteryberry, handler: applyMysteryBerry},
-	{phase: effectStatusImmunity, ability: abilities.ByID.Limber, handler: applyStatusImmunity},
-	{phase: effectStatusImmunity, ability: abilities.ByID.Insomnia, handler: applyStatusImmunity},
-	{phase: effectStatusImmunity, ability: abilities.ByID.Vitalspirit, handler: applyStatusImmunity},
-	{phase: effectStatusImmunity, ability: abilities.ByID.Immunity, handler: applyStatusImmunity},
-	{phase: effectStatusImmunity, ability: abilities.ByID.Waterveil, handler: applyStatusImmunity},
-	{phase: effectStatusImmunity, ability: abilities.ByID.Magmaarmor, handler: applyStatusImmunity},
-	{phase: effectVolatileImmunity, ability: abilities.ByID.Owntempo, handler: applyConfusionImmunity},
-	{phase: effectStatusApplied, item: items.ByID.Cheriberry, handler: applyStatusBerry},
-	{phase: effectStatusApplied, item: items.ByID.Chestoberry, handler: applyStatusBerry},
-	{phase: effectStatusApplied, item: items.ByID.Pechaberry, handler: applyStatusBerry},
-	{phase: effectStatusApplied, item: items.ByID.Rawstberry, handler: applyStatusBerry},
-	{phase: effectStatusApplied, item: items.ByID.Aspearberry, handler: applyStatusBerry},
-	{phase: effectStatusApplied, item: items.ByID.Lumberry, handler: applyStatusBerry},
-	{phase: effectVolatileApplied, item: items.ByID.Lumberry, handler: applyConfusionBerry},
-	{phase: effectVolatileApplied, item: items.ByID.Persimberry, handler: applyConfusionBerry},
-	{phase: effectWeatherSet, ability: abilities.ByID.Drizzle, handler: applyWeatherSetter},
-	{phase: effectWeatherSet, ability: abilities.ByID.Drought, handler: applyWeatherSetter},
-	{phase: effectWeatherSet, ability: abilities.ByID.Sandstream, handler: applyWeatherSetter},
-	{phase: effectWeatherSet, ability: abilities.ByID.Snowwarning, handler: applyWeatherSetter},
-	{phase: effectWeatherSet, ability: abilities.ByID.Desolateland, handler: applyWeatherSetter},
-	{phase: effectWeatherSet, ability: abilities.ByID.Primordialsea, handler: applyWeatherSetter},
-	{phase: effectWeatherSet, ability: abilities.ByID.Deltastream, handler: applyWeatherSetter},
-	{phase: effectTerrainSet, ability: abilities.ByID.Electricsurge, handler: applyTerrainSetter},
-	{phase: effectTerrainSet, ability: abilities.ByID.Grassysurge, handler: applyTerrainSetter},
-	{phase: effectTerrainSet, ability: abilities.ByID.Mistysurge, handler: applyTerrainSetter},
-	{phase: effectTerrainSet, ability: abilities.ByID.Psychicsurge, handler: applyTerrainSetter},
 }
 
 // dispatchEffects runs registered effects for a phase while respecting suppression state.
@@ -98,9 +70,44 @@ func dispatchEffects(phase effectPhase, context *effectContext) {
 			effect.handler(context)
 		}
 	}
+
+	if phase == effectDamageFinal && context.pokemon.Ability != nil && !abilitySuppressed(context.pokemon) {
+		applyFinalDamageAbility(context)
+	}
+	if phase == effectDamageModifier && context.attacking && context.move != nil && context.move.Type == types.Steel {
+		for _, player := range context.state.Players {
+			if player.SideID != context.target.SideID {
+				continue
+			}
+
+			for _, teamIndex := range player.ActiveIndices {
+				if teamIndex == context.target.TeamIndex {
+					continue
+				}
+				var ally *engine.Pokemon = &player.Team[teamIndex]
+				if ally.Ability == abilities.ByID.Steelyspirit && !abilitySuppressed(ally) {
+					context.basePowerMultiplier *= 1.5
+					break
+				}
+			}
+		}
+	}
+
+	if context.pokemon.Item != nil && !itemSuppressed(context.pokemon) {
+		switch phase {
+		case effectDamageModifier:
+			applyDamageItem(context)
+		case effectDamageFinal:
+			applyFinalDamageItem(context)
+		case effectTypeImmunity:
+			applyTypeItemImmunity(context)
+		case effectResidual:
+			applyResidualItem(context)
+		}
+	}
 }
 
-// abilitySuppressed reports whether a volatile effect disables the Pokémon's ability.
+// abilitySuppressed reports whether a volatile effect disables the PokÃ©mon's ability.
 func abilitySuppressed(pokemon *engine.Pokemon) (suppressed bool) {
 	suppressed = pokemon == nil || pokemon.Volatile.GastroAcid
 	return
@@ -112,7 +119,7 @@ func itemSuppressed(pokemon *engine.Pokemon) (suppressed bool) {
 	return
 }
 
-// applyIntimidate lowers the Attack of each opposing active Pokémon on entry.
+// applyIntimidate lowers the Attack of each opposing active PokÃ©mon on entry.
 func applyIntimidate(context *effectContext) {
 	for playerIndex := range context.state.Players {
 		var player *engine.Player = &context.state.Players[playerIndex]
@@ -185,6 +192,12 @@ func applyStatusImmunity(context *effectContext) {
 		context.immune = context.status == moves.StatusBurn
 	case abilities.ByID.Magmaarmor:
 		context.immune = context.status == moves.StatusFreeze
+	case abilities.ByID.Pastelveil:
+		context.immune = context.status == moves.StatusPoison || context.status == moves.StatusToxic
+	case abilities.ByID.Leafguard:
+		context.immune = (context.status != "") && (context.state.Field.Weather.Kind == moves.WeatherSun || context.state.Field.Weather.Kind == moves.WeatherHarshSun)
+	case abilities.ByID.Sweetveil:
+		context.immune = context.status == moves.StatusSleep
 	}
 }
 

@@ -1,6 +1,8 @@
 package resolver
 
 import (
+	"github.com/z46-dev/zpokemon/dex/abilities"
+	"github.com/z46-dev/zpokemon/dex/items"
 	"github.com/z46-dev/zpokemon/dex/moves"
 	"github.com/z46-dev/zpokemon/dex/types"
 	"github.com/z46-dev/zpokemon/engine"
@@ -29,7 +31,7 @@ func applyResidualDamage(state *engine.StateSnapshot, events *[]engine.Event) {
 				}
 			}
 
-			if state.Field.Weather.Kind == moves.WeatherHail && !speciesHasType(pokemon, types.Ice) {
+			if state.Field.Weather.Kind == moves.WeatherHail && !hailImmune(pokemon) {
 				applyWeatherResidualHit(pokemon, target, max(1, pokemon.MaxHP/16), state.Field.Weather.Kind, events)
 				if pokemon.HP <= 0 {
 					continue
@@ -137,6 +139,12 @@ func applyResidualDamage(state *engine.StateSnapshot, events *[]engine.Event) {
 	}
 }
 
+// hailImmune reports whether ice typing, Overcoat, or Safety Goggles block hail chip.
+func hailImmune(pokemon *engine.Pokemon) (immune bool) {
+	immune = speciesHasType(pokemon, types.Ice) || (pokemon.Ability == abilities.ByID.Overcoat && !abilitySuppressed(pokemon)) || (pokemon.Item == items.ByID.Safetygoggles && !itemSuppressed(pokemon))
+	return
+}
+
 // applyWeatherResidualHit applies field chip damage and identifies its weather in the event.
 func applyWeatherResidualHit(pokemon *engine.Pokemon, target engine.PokemonTarget, amount int, weather moves.Weather, events *[]engine.Event) {
 	var damage int = min(amount, pokemon.HP)
@@ -149,7 +157,7 @@ func applyWeatherResidualHit(pokemon *engine.Pokemon, target engine.PokemonTarge
 
 // sandstormImmune reports whether a type or ability prevents sand damage.
 func sandstormImmune(pokemon *engine.Pokemon) (immune bool) {
-	immune = speciesHasType(pokemon, types.Rock) || speciesHasType(pokemon, types.Ground) || speciesHasType(pokemon, types.Steel)
+	immune = speciesHasType(pokemon, types.Rock) || speciesHasType(pokemon, types.Ground) || speciesHasType(pokemon, types.Steel) || (pokemon.Ability == abilities.ByID.Overcoat && !abilitySuppressed(pokemon)) || (pokemon.Item == items.ByID.Safetygoggles && !itemSuppressed(pokemon))
 	return
 }
 

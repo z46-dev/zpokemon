@@ -3,6 +3,8 @@ package resolver
 import (
 	"fmt"
 
+	"github.com/z46-dev/zpokemon/dex/abilities"
+	"github.com/z46-dev/zpokemon/dex/items"
 	"github.com/z46-dev/zpokemon/dex/moves"
 	"github.com/z46-dev/zpokemon/dex/types"
 	"github.com/z46-dev/zpokemon/engine"
@@ -14,7 +16,7 @@ func (resolver *Resolver) applyMajorStatus(state *engine.StateSnapshot, target *
 		return
 	}
 
-	if status == "" || target.Status != "" || terrainPreventsStatus(state, targetRef, status) || statusImmune(target, status, moveType) {
+	if status == "" || target.Status != "" || terrainPreventsStatus(state, targetRef, status) || statusImmune(state, target, targetRef, status, moveType) {
 		return
 	}
 
@@ -61,11 +63,16 @@ func terrainPreventsStatus(state *engine.StateSnapshot, target engine.PokemonTar
 }
 
 // statusImmune reports type immunities for the supported major status conditions.
-func statusImmune(pokemon *engine.Pokemon, status moves.Status, moveType types.Type) (immune bool) {
-	var context effectContext = effectContext{pokemon: pokemon, status: status}
+func statusImmune(state *engine.StateSnapshot, pokemon *engine.Pokemon, target engine.PokemonTarget, status moves.Status, moveType types.Type) (immune bool) {
+	var context effectContext = effectContext{state: state, pokemon: pokemon, target: target, status: status}
 	dispatchEffects(effectStatusImmunity, &context)
 
 	if context.immune {
+		immune = true
+		return
+	}
+
+	if status == moves.StatusSleep && sweetVeilProtects(state, target) {
 		immune = true
 		return
 	}
@@ -80,6 +87,26 @@ func statusImmune(pokemon *engine.Pokemon, status moves.Status, moveType types.T
 			immune = immune || pokemonType == types.Electric || (moveType == types.Electric && pokemonType == types.Ground)
 		case moves.StatusPoison, moves.StatusToxic:
 			immune = immune || pokemonType == types.Poison || pokemonType == types.Steel
+		}
+	}
+
+	return
+}
+
+// sweetVeilProtects checks active allies for an unsuppressed Sweet Veil holder.
+func sweetVeilProtects(state *engine.StateSnapshot, target engine.PokemonTarget) (protected bool) {
+	for playerIndex := range state.Players {
+		var player *engine.Player = &state.Players[playerIndex]
+		if player.SideID != target.SideID {
+			continue
+		}
+
+		for _, teamIndex := range player.ActiveIndices {
+			var ally *engine.Pokemon = &player.Team[teamIndex]
+			if ally.Ability == abilities.ByID.Sweetveil && !abilitySuppressed(ally) {
+				protected = true
+				return
+			}
 		}
 	}
 
@@ -137,6 +164,47 @@ func effectiveSpeed(pokemon engine.Pokemon) (speed int) {
 	return
 }
 
+// effectiveSpeedInField applies field, status, and item speed multipliers.
+func effectiveSpeedInField(pokemon engine.Pokemon, field engine.FieldState) (speed int) {
+	speed = effectiveSpeed(pokemon)
+	if pokemon.Ability == abilities.ByID.Quickfeet && pokemon.Status != "" && !abilitySuppressed(&pokemon) {
+		speed = modifiedStat(pokemon.Stats.Speed, pokemon.Stages.Speed) * 3 / 2
+	}
+
+	if pokemon.Item == items.ByID.Choicescarf && !itemSuppressed(&pokemon) {
+		speed = speed * 3 / 2
+	}
+
+	if abilitySuppressed(&pokemon) {
+		return
+	}
+
+	switch pokemon.Ability {
+	case abilities.ByID.Swiftswim:
+		if field.Weather.Kind == moves.WeatherRain || field.Weather.Kind == moves.WeatherHeavyRain {
+			speed *= 2
+		}
+	case abilities.ByID.Chlorophyll:
+		if field.Weather.Kind == moves.WeatherSun || field.Weather.Kind == moves.WeatherHarshSun {
+			speed *= 2
+		}
+	case abilities.ByID.Sandrush:
+		if field.Weather.Kind == moves.WeatherSandstorm {
+			speed *= 2
+		}
+	case abilities.ByID.Slushrush:
+		if field.Weather.Kind == moves.WeatherSnow || field.Weather.Kind == moves.WeatherHail {
+			speed *= 2
+		}
+	case abilities.ByID.Surgesurfer:
+		if field.Terrain.Kind == moves.TerrainElectric && isGrounded(&pokemon) {
+			speed *= 2
+		}
+	}
+
+	return
+}
+
 // modifiedAccuracy applies the attacker's accuracy and target's evasion stages.
 func modifiedAccuracy(accuracy int, attacker, defender engine.Pokemon) (modified int) {
 	var stage int = attacker.Stages.Accuracy - defender.Stages.Evasion
@@ -148,6 +216,22 @@ func modifiedAccuracy(accuracy int, attacker, defender engine.Pokemon) (modified
 	}
 
 	modified = max(1, min(100, modified))
+	if attacker.Ability == abilities.ByID.Compoundeyes && !abilitySuppressed(&attacker) {
+		modified = min(100, modified*13/10)
+	}
+
+	if attacker.Ability == abilities.ByID.Hustle && !abilitySuppressed(&attacker) {
+		modified = max(1, modified*4/5)
+	}
+
+	if attacker.Item == items.ByID.Widelens && !itemSuppressed(&attacker) {
+		modified = min(100, modified*11/10)
+	}
+
+	if (defender.Item == items.ByID.Brightpowder || defender.Item == items.ByID.Laxincense) && !itemSuppressed(&defender) {
+		modified = max(1, modified*9/10)
+	}
+
 	return
 }
 
@@ -177,8 +261,8 @@ func validateStatusMove(move *moves.Move) (err error) {
 		if secondary.Status != "" && !supportedStatus(secondary.Status) {
 			err = fmt.Errorf("move %q has unsupported secondary status %q", move.Name, secondary.Status)
 			return
-
 		}
+
 		if secondary.VolatileStatus != "" && !supportedVolatile(secondary.VolatileStatus) {
 			err = fmt.Errorf("move %q has unsupported secondary volatile effect %q", move.Name, secondary.VolatileStatus)
 			return
@@ -207,5 +291,3 @@ func supportedStatus(status moves.Status) (supported bool) {
 
 	return
 }
-
-// targetRef finds the state address for a combatant that received an effect.

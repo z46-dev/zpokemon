@@ -17,8 +17,8 @@ Status meanings:
 | Feature family | Status | Coverage / known limits |
 | --- | --- | --- |
 | Turns, action ordering, replacements, pivots | Partial | Action lifecycle and immediate pivots are implemented; audit edge cases and full format parity. See `engine/*test.go`, `engine/resolver/*test.go`. |
-| Move priority and speed ordering | Partial | Priority and speed ordering have focused tests; ability, item, and field modifiers remain incomplete. |
-| Damage, stats, types, accuracy, critical hits | Partial | Core formulas and dual-type effectiveness are present; audit edge cases and Champions-specific mechanics. See `engine/stats_test.go`, `engine/resolver/damage_test.go`. |
+| Move priority and speed ordering | Partial | Move priority, Prankster, Gale Wings, Triage, Custap Berry, Choice Scarf, weather speed, terrain speed, paralysis, and Quick Feet are implemented; Quick Claw and remaining order modifiers need coverage. |
+| Damage, stats, types, accuracy, critical hits | Partial | Core formulas, dual-type effectiveness, held type boosts, gems, resistance berries, and ability/item damage modifiers have focused coverage; audit edge cases and Champions-specific mechanics. See `engine/stats_test.go`, `engine/resolver/damage_test.go`, and `engine/resolver/combat_coverage_test.go`. |
 | Player views and hidden information | Partial | Opponent HP can be percentage-only and private PP changes are hidden; continue auditing information leaks. See `engine/view_test.go`. |
 | Replay persistence and rendering | Not started | Events are structured, but no stable replay format or playback renderer exists. |
 
@@ -50,19 +50,23 @@ does not count as implemented battle behavior.
 
 | Catalog | Entries | Implemented | Data only | Manifest |
 | --- | ---: | ---: | ---: | --- |
-| Abilities | 322 | 21 | 301 | [ability-coverage.csv](ability-coverage.csv) |
-| Items | 587 | 15 | 572 | [item-coverage.csv](item-coverage.csv) |
+| Abilities | 322 | 89 | 233 | [ability-coverage.csv](ability-coverage.csv) |
+| Items | 587 | 147 | 440 | [item-coverage.csv](item-coverage.csv) |
 
 | Feature family | Status | Coverage / known limits |
 | --- | --- | --- |
-| Abilities | Partial | Intimidate, Levitate, Pressure, status defenses, weather setters, and terrain setters have runtime handlers; per-entry status and test references are in the ability manifest. |
-| Items | Partial | Leftovers, PP berries, status cure berries, weather rocks, and Terrain Extender have runtime handlers; per-entry status and test references are in the item manifest. Mega Stones and Z-Crystals are cataloged but do not yet have battle behavior. |
+| Abilities | Partial | Shared handlers cover status defenses, type absorption, damage and defensive modifiers, residual effects, field-dependent Speed, move priority, accuracy, critical hits, survival, weather, and terrain; many individual ability interactions remain. See the ability manifest and `engine/resolver/combat_coverage_test.go`. |
+| Items | Partial | Shared handlers cover type boosters, gems, resistance and threshold berries, choice/damage items, accuracy and critical items, weather-duration items, survival, residuals, and PP recovery; many held item effects remain. Mega Stones and Z-Crystals are cataloged but do not yet have transformation behavior. See the item manifest and `engine/resolver/combat_coverage_test.go`. |
 | Ability/item suppression and interaction ordering | Partial | Gastro Acid and Embargo suppression are handled for registered effects; broader suppression and ordering rules remain. |
 
 The first status-effect batch uses shared hooks for major-status immunity,
 confusion immunity, major-status berries, and confusion berries. Focused cases
 cover each immunity family and each targeted status berry, plus Lum, Persim, and
 Embargo suppression in `engine/resolver/status_ability_item_test.go`.
+
+The current catalog baseline implements 89 of 322 abilities (27.6%) and 147 of
+587 items (25.0%). These counts describe entries with runtime behavior; they do
+not imply full interaction parity across every format or generation.
 
 Weather and terrain are independent members of `engine.FieldState`, so both
 can remain active at once. Their priorities and finite timers are stored

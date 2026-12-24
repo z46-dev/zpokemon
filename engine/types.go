@@ -37,40 +37,43 @@ type Pokemon struct {
 	// StatAlignment can differ from Nature when a mint changes stat modifiers.
 	StatAlignment *natures.Nature
 	// EVs and IVs apply in traditional stat mode; StatPoints apply in Champions mode.
-	EVs               StatSpread
-	IVs               StatSpread
-	StatPoints        StatSpread
-	Stats             StatSpread
-	HP                int
-	MaxHP             int
-	Status            moves.Status
-	SleepTurns        uint8
-	ToxicTurns        uint8
-	ConfusionTurns    uint8
-	YawnTurns         uint8
-	LeechSeeded       bool
-	LeechSeedSource   PokemonTarget
-	AquaRing          bool
-	Ingrained         bool
-	Nightmared        bool
-	SaltCured         bool
-	YawnSource        PokemonTarget
-	YawnMove          *moves.Move
-	PartialTrapTurns  uint8
-	PartialTrapSource PokemonTarget
-	MagnetRiseTurns   uint8
-	TelekinesisTurns  uint8
-	Charged           bool
-	Tarred            bool
-	Grounded          bool
-	LastMove          *moves.Move
-	Stages            moves.StatStages
-	SubstituteHP      int
-	Protecting        bool
-	Protection        moves.VolatileStatus
-	ProtectStreak     uint8
-	Enduring          bool
-	Flinched          bool
+	EVs                StatSpread
+	IVs                StatSpread
+	StatPoints         StatSpread
+	Stats              StatSpread
+	HP                 int
+	MaxHP              int
+	Status             moves.Status
+	SleepTurns         uint8
+	ToxicTurns         uint8
+	ConfusionTurns     uint8
+	YawnTurns          uint8
+	LeechSeeded        bool
+	LeechSeedSource    PokemonTarget
+	AquaRing           bool
+	Ingrained          bool
+	Nightmared         bool
+	SaltCured          bool
+	YawnSource         PokemonTarget
+	YawnMove           *moves.Move
+	PartialTrapTurns   uint8
+	PartialTrapSource  PokemonTarget
+	MagnetRiseTurns    uint8
+	TelekinesisTurns   uint8
+	Charged            bool
+	FlashFireBoosted   bool
+	LansatBerryBoosted bool
+	Tarred             bool
+	Grounded           bool
+	LastMove           *moves.Move
+	ChoiceLockedMove   *moves.Move
+	Stages             moves.StatStages
+	SubstituteHP       int
+	Protecting         bool
+	Protection         moves.VolatileStatus
+	ProtectStreak      uint8
+	Enduring           bool
+	Flinched           bool
 }
 
 // PokemonConfig describes a combatant's build before battle stats are calculated.

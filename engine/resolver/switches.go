@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/z46-dev/zpokemon/dex/abilities"
 	"github.com/z46-dev/zpokemon/dex/moves"
 	"github.com/z46-dev/zpokemon/engine"
 )
@@ -88,6 +89,12 @@ func applySwitches(state *engine.StateSnapshot, actions []engine.PlayerAction, s
 		outgoing = &player.Team[action.Actor.TeamIndex]
 
 		var lunarDancePending bool = outgoing.HP == 0 && outgoing.Volatile.LunarDance
+		if outgoing.Status != "" && outgoing.Ability == abilities.ByID.Naturalcure && !abilitySuppressed(outgoing) {
+			outgoing.Status = ""
+			outgoing.SleepTurns = 0
+			outgoing.ToxicTurns = 0
+			*events = append(*events, engine.Event{Kind: engine.EventStatusChanged, Actor: action.Actor, Target: &action.Actor})
+		}
 		clearPermanentFieldOnSwitch(state, action.Actor, events)
 		outgoing.Stages = moves.StatStages{}
 		outgoing.ToxicTurns = 0
@@ -112,9 +119,12 @@ func applySwitches(state *engine.StateSnapshot, actions []engine.PlayerAction, s
 		outgoing.MagnetRiseTurns = 0
 		outgoing.TelekinesisTurns = 0
 		outgoing.Charged = false
+		outgoing.FlashFireBoosted = false
+		outgoing.LansatBerryBoosted = false
 		outgoing.Tarred = false
 		outgoing.Grounded = false
 		outgoing.LastMove = nil
+		outgoing.ChoiceLockedMove = nil
 		outgoing.Volatile = engine.VolatileState{}
 		player.ActiveIndices[activeSlot] = action.Action.SwitchTo
 		switchedOut[action.Actor] = incoming

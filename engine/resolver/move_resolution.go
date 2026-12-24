@@ -3,6 +3,8 @@ package resolver
 import (
 	"fmt"
 
+	"github.com/z46-dev/zpokemon/dex/abilities"
+	"github.com/z46-dev/zpokemon/dex/items"
 	"github.com/z46-dev/zpokemon/dex/moves"
 	"github.com/z46-dev/zpokemon/dex/types"
 	"github.com/z46-dev/zpokemon/engine"
@@ -25,12 +27,22 @@ func (resolver *Resolver) resolveMove(state *engine.StateSnapshot, action engine
 		return
 	}
 
+	if actor.ChoiceLockedMove != nil && actor.ChoiceLockedMove != action.Action.Move && choiceItemActive(actor) {
+		*events = append(*events, eventFor(engine.EventMoveFailed, action, nil, 0))
+		return
+	}
+
 	if err = actor.EnsureMovePP(); err != nil {
 		return
 	}
 
 	action.ActorGender = actor.Gender
 	if !moveAllowedByVolatiles(actor, action.Action.Move) {
+		*events = append(*events, eventFor(engine.EventMoveFailed, action, nil, 0))
+		return
+	}
+
+	if actor.Item == items.ByID.Assaultvest && !itemSuppressed(actor) && action.Action.Move.Category == moves.CategoryStatus {
 		*events = append(*events, eventFor(engine.EventMoveFailed, action, nil, 0))
 		return
 	}
@@ -88,6 +100,10 @@ func (resolver *Resolver) resolveMove(state *engine.StateSnapshot, action engine
 	if !canUseMove {
 		*events = append(*events, eventFor(engine.EventMoveFailed, action, nil, 0))
 		return
+	}
+
+	if actor.ChoiceLockedMove == nil && choiceItemActive(actor) {
+		actor.ChoiceLockedMove = action.Action.Move
 	}
 
 	var canAct bool
@@ -154,6 +170,7 @@ func (resolver *Resolver) resolveMove(state *engine.StateSnapshot, action engine
 			if actor, err = activePokemon(state, snatcher); err != nil {
 				return
 			}
+
 			action.ActorGender = actor.Gender
 			actor.Volatile.Snatching = false
 			actor.LastMove = move
@@ -202,6 +219,16 @@ func (resolver *Resolver) resolveMove(state *engine.StateSnapshot, action engine
 			continue
 		}
 
+		if move.Flags.Has(moves.FlagSound) && defender.Ability == abilities.ByID.Soundproof && !abilitySuppressed(defender) {
+			*events = append(*events, eventFor(engine.EventMoveBlocked, action, &target, 0))
+			continue
+		}
+
+		if move.Category == moves.CategoryStatus && actor.Ability == abilities.ByID.Prankster && !abilitySuppressed(actor) && target.SideID != action.Actor.SideID && speciesHasType(defender, types.Dark) {
+			*events = append(*events, eventFor(engine.EventMoveBlocked, action, &target, 0))
+			continue
+		}
+
 		if move.Category == moves.CategoryStatus && target != action.Actor && defender.Volatile.MagicCoat && move.Flags.Has(moves.FlagReflectable) {
 			defender.Volatile.MagicCoat = false
 
@@ -228,7 +255,7 @@ func (resolver *Resolver) resolveMove(state *engine.StateSnapshot, action engine
 		}
 
 		if target != action.Actor && !move.AlwaysHits {
-			if hit, hitErr := resolver.moveHits(*actor, *defender, move); hitErr != nil {
+			if hit, hitErr := resolver.moveHits(actor, defender, action.Actor, target, move, events); hitErr != nil {
 				err = hitErr
 				return
 			} else if !hit {
@@ -271,8 +298,14 @@ func (resolver *Resolver) resolveMove(state *engine.StateSnapshot, action engine
 	return
 }
 
+// choiceItemActive checks whether an unsuppressed Choice item currently locks moves.
+func choiceItemActive(pokemon *engine.Pokemon) (active bool) {
+	active = pokemon != nil && pokemon.Volatile.EmbargoTurns == 0 && (pokemon.Item == items.ByID.Choiceband || pokemon.Item == items.ByID.Choicespecs || pokemon.Item == items.ByID.Choicescarf)
+	return
+}
+
 // moveHits rolls accuracy after applying attacker accuracy and defender evasion stages.
-func (resolver *Resolver) moveHits(attacker, defender engine.Pokemon, move *moves.Move) (hit bool, err error) {
+func (resolver *Resolver) moveHits(attacker, defender *engine.Pokemon, actor, target engine.PokemonTarget, move *moves.Move, events *[]engine.Event) (hit bool, err error) {
 	if move.Accuracy < 1 || move.Accuracy > 100 {
 		err = fmt.Errorf("move %q has unsupported accuracy %d", move.Name, move.Accuracy)
 		return
@@ -283,11 +316,24 @@ func (resolver *Resolver) moveHits(attacker, defender engine.Pokemon, move *move
 		return
 	}
 
+	if (attacker.Ability == abilities.ByID.Noguard && !abilitySuppressed(attacker)) || (defender.Ability == abilities.ByID.Noguard && !abilitySuppressed(defender)) {
+		hit = true
+		return
+	}
+
 	var accuracyRoll int
 	if accuracyRoll, err = resolver.randomIntn(100); err != nil {
 		return
 	}
 
-	hit = accuracyRoll < modifiedAccuracy(move.Accuracy, attacker, defender)
+	var accuracy int = modifiedAccuracy(move.Accuracy, *attacker, *defender)
+	if attacker.Item == items.ByID.Micleberry && attacker.HP*4 <= attacker.MaxHP && !itemSuppressed(attacker) {
+		accuracy = min(100, accuracy*6/5)
+		var consumed *items.Item = attacker.Item
+		attacker.Item = nil
+		*events = append(*events, engine.Event{Kind: engine.EventItemConsumed, Actor: actor, Target: &actor, Item: consumed})
+	}
+
+	hit = accuracyRoll < accuracy
 	return
 }

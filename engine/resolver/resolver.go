@@ -6,6 +6,10 @@ import (
 	"slices"
 	"sort"
 
+	"github.com/z46-dev/zpokemon/dex/abilities"
+	"github.com/z46-dev/zpokemon/dex/items"
+	"github.com/z46-dev/zpokemon/dex/moves"
+	"github.com/z46-dev/zpokemon/dex/types"
 	"github.com/z46-dev/zpokemon/engine"
 )
 
@@ -47,7 +51,7 @@ func (resolver *Resolver) Resolve(state engine.StateSnapshot, actions []engine.P
 	}
 
 	var ordered []orderedAction
-	if ordered, err = resolver.orderActions(resolution.State, moveActions); err != nil {
+	if ordered, err = resolver.orderActions(resolution.State, moveActions, &resolution.Events); err != nil {
 		return
 	}
 
@@ -223,7 +227,7 @@ type orderedAction struct {
 }
 
 // orderActions validates actors and sorts actions by priority, speed, then a random tie break.
-func (resolver *Resolver) orderActions(state engine.StateSnapshot, actions []engine.PlayerAction) (ordered []orderedAction, err error) {
+func (resolver *Resolver) orderActions(state engine.StateSnapshot, actions []engine.PlayerAction, events *[]engine.Event) (ordered []orderedAction, err error) {
 	ordered = make([]orderedAction, 0, len(actions))
 	for _, action := range actions {
 		actor, actorErr := activePokemon(&state, action.Actor)
@@ -242,7 +246,14 @@ func (resolver *Resolver) orderActions(state engine.StateSnapshot, actions []eng
 			return
 		}
 
-		ordered = append(ordered, orderedAction{action: action, priority: action.Action.Move.Priority, speed: effectiveSpeed(*actor), tieBreak: tieBreak})
+		var priority int = effectivePriority(action, *actor)
+		if actor.Item == items.ByID.Custapberry && actor.HP*4 <= actor.MaxHP && !itemSuppressed(actor) {
+			priority++
+			var consumed *items.Item = actor.Item
+			actor.Item = nil
+			*events = append(*events, engine.Event{Kind: engine.EventItemConsumed, Actor: action.Actor, Target: &action.Actor, Item: consumed})
+		}
+		ordered = append(ordered, orderedAction{action: action, priority: priority, speed: effectiveSpeedInField(*actor, state.Field), tieBreak: tieBreak})
 	}
 
 	sort.SliceStable(ordered, func(first, second int) bool {
@@ -256,6 +267,28 @@ func (resolver *Resolver) orderActions(state engine.StateSnapshot, actions []eng
 
 		return ordered[first].tieBreak < ordered[second].tieBreak
 	})
+
+	return
+}
+
+// effectivePriority applies ability-based priority to a move's catalog priority.
+func effectivePriority(action engine.PlayerAction, actor engine.Pokemon) (priority int) {
+	priority = action.Action.Move.Priority
+	if abilitySuppressed(&actor) {
+		return
+	}
+
+	if actor.Ability == abilities.ByID.Prankster && action.Action.Move.Category == moves.CategoryStatus {
+		priority++
+	}
+
+	if actor.Ability == abilities.ByID.Galewings && action.Action.Move.Type == types.Flying && actor.HP == actor.MaxHP {
+		priority++
+	}
+
+	if actor.Ability == abilities.ByID.Triage && (action.Action.Move.Effects.Heal.Numerator > 0 || action.Action.Move.Effects.Drain.Numerator > 0) {
+		priority += 3
+	}
 
 	return
 }

@@ -4,13 +4,23 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/z46-dev/zpokemon/dex/abilities"
+	"github.com/z46-dev/zpokemon/dex/items"
 	"github.com/z46-dev/zpokemon/dex/moves"
 	"github.com/z46-dev/zpokemon/dex/types"
 	"github.com/z46-dev/zpokemon/engine"
 )
 
 // damage calculates standard base damage, random variation, STAB, and type effectiveness.
-func (resolver *Resolver) damage(state *engine.StateSnapshot, attacker, defender engine.Pokemon, move *moves.Move) (amount int, effectiveness float64, critical bool, err error) {
+func (resolver *Resolver) damage(state *engine.StateSnapshot, attacker, defender *engine.Pokemon, move *moves.Move, attackerTarget, defenderTarget engine.PokemonTarget, events *[]engine.Event) (amount int, effectiveness float64, critical bool, err error) {
+	if attacker.Item == items.ByID.Lansatberry && attacker.HP*4 <= attacker.MaxHP && !itemSuppressed(attacker) {
+		attacker.LansatBerryBoosted = true
+
+		var consumed *items.Item = attacker.Item
+		attacker.Item = nil
+		*events = append(*events, engine.Event{Kind: engine.EventItemConsumed, Actor: attackerTarget, Target: &attackerTarget, Item: consumed})
+	}
+
 	var attack, defense int
 	switch move.Category {
 	case moves.CategoryPhysical:
@@ -33,13 +43,13 @@ func (resolver *Resolver) damage(state *engine.StateSnapshot, attacker, defender
 		return
 	}
 
-	if critical, err = resolver.isCritical(attacker, move); err != nil {
+	if critical, err = resolver.isCritical(*attacker, *defender, move); err != nil {
 		return
 	}
 
 	var (
-		attackStage  int = moveAttackStage(attacker, move)
-		defenseStage int = moveDefenseStage(defender, move)
+		attackStage  int = moveAttackStage(*attacker, move)
+		defenseStage int = moveDefenseStage(*defender, move)
 	)
 
 	if critical {
@@ -49,11 +59,21 @@ func (resolver *Resolver) damage(state *engine.StateSnapshot, attacker, defender
 
 	attack = modifiedStat(attack, attackStage)
 	defense = modifiedStat(defense, defenseStage)
-	if state.Field.Weather.Kind == moves.WeatherSnow && move.Category == moves.CategoryPhysical && speciesHasType(&defender, types.Ice) {
+
+	var (
+		attackerContext effectContext = effectContext{state: state, pokemon: attacker, target: attackerTarget, move: move, events: events, attackMultiplier: 1, defenseMultiplier: 1, basePowerMultiplier: 1, attacking: true}
+		defenderContext effectContext = effectContext{state: state, pokemon: defender, target: defenderTarget, source: attackerTarget, move: move, events: events, attackMultiplier: 1, defenseMultiplier: 1, basePowerMultiplier: 1}
+	)
+
+	dispatchEffects(effectDamageModifier, &attackerContext)
+	dispatchEffects(effectDamageModifier, &defenderContext)
+	attack = int(float64(attack) * attackerContext.attackMultiplier)
+	defense = int(float64(defense) * defenderContext.defenseMultiplier)
+	if state.Field.Weather.Kind == moves.WeatherSnow && move.Category == moves.CategoryPhysical && speciesHasType(defender, types.Ice) {
 		defense = defense * 3 / 2
 	}
 
-	if attacker.Status == moves.StatusBurn && move.Category == moves.CategoryPhysical {
+	if attacker.Status == moves.StatusBurn && move.Category == moves.CategoryPhysical && (attacker.Ability != abilities.ByID.Guts || abilitySuppressed(attacker)) {
 		attack /= 2
 	}
 
@@ -109,21 +129,23 @@ func (resolver *Resolver) damage(state *engine.StateSnapshot, attacker, defender
 		}
 	}
 
-	if state.Field.Terrain.Kind == moves.TerrainElectric && isGrounded(&attacker) && move.Type == types.Electric {
+	if state.Field.Terrain.Kind == moves.TerrainElectric && isGrounded(attacker) && move.Type == types.Electric {
 		basePower = basePower * 13 / 10
 	}
 
-	if state.Field.Terrain.Kind == moves.TerrainGrassy && isGrounded(&attacker) && move.Type == types.Grass {
+	if state.Field.Terrain.Kind == moves.TerrainGrassy && isGrounded(attacker) && move.Type == types.Grass {
 		basePower = basePower * 13 / 10
 	}
 
-	if state.Field.Terrain.Kind == moves.TerrainPsychic && isGrounded(&attacker) && move.Type == types.Psychic {
+	if state.Field.Terrain.Kind == moves.TerrainPsychic && isGrounded(attacker) && move.Type == types.Psychic {
 		basePower = basePower * 13 / 10
 	}
 
-	if state.Field.Terrain.Kind == moves.TerrainGrassy && isGrounded(&defender) && (move == moves.ByID.Earthquake || move == moves.ByID.Bulldoze || move == moves.ByID.Magnitude) {
+	if state.Field.Terrain.Kind == moves.TerrainGrassy && isGrounded(defender) && (move == moves.ByID.Earthquake || move == moves.ByID.Bulldoze || move == moves.ByID.Magnitude) {
 		basePower /= 2
 	}
+
+	basePower = int(float64(basePower) * attackerContext.basePowerMultiplier)
 
 	var (
 		typelessStruggle bool = move == moves.ByID.Struggle
@@ -135,8 +157,7 @@ func (resolver *Resolver) damage(state *engine.StateSnapshot, attacker, defender
 		return
 	}
 
-	base = base * (85 + variation) / 100
-	if critical {
+	if base = base * (85 + variation) / 100; critical {
 		base = base * 3 / 2
 	}
 
@@ -151,14 +172,19 @@ func (resolver *Resolver) damage(state *engine.StateSnapshot, attacker, defender
 	}
 
 	if sameType {
-		base = int(math.Floor(float64(base) * resolver.rules.SameTypeAttackBonus()))
+		var sameTypeBonus float64 = resolver.rules.SameTypeAttackBonus()
+		if attacker.Ability == abilities.ByID.Adaptability && !abilitySuppressed(attacker) {
+			sameTypeBonus = 2
+		}
+
+		base = int(math.Floor(float64(base) * sameTypeBonus))
 	}
 
-	var effectContext effectContext = effectContext{pokemon: &defender, move: move}
+	var effectContext effectContext = defenderContext
 	dispatchEffects(effectTypeImmunity, &effectContext)
 	if typelessStruggle {
 		effectiveness = 1
-	} else if move.Type == types.Ground && (defender.MagnetRiseTurns > 0 || defender.TelekinesisTurns > 0 || effectContext.immune) {
+	} else if effectContext.immune || (move.Type == types.Ground && (defender.MagnetRiseTurns > 0 || defender.TelekinesisTurns > 0)) {
 		effectiveness = 0
 	} else {
 		var defendingTypes []types.Type = defender.Species.Types
@@ -192,7 +218,7 @@ func (resolver *Resolver) damage(state *engine.StateSnapshot, attacker, defender
 			return
 		}
 
-		if state.Field.Weather.Kind == moves.WeatherStrongWinds && speciesHasType(&defender, types.Flying) && effectiveness > 1 {
+		if state.Field.Weather.Kind == moves.WeatherStrongWinds && speciesHasType(defender, types.Flying) && effectiveness > 1 {
 			var withoutFlying []types.Type = withoutType(defendingTypes, types.Flying)
 			if len(withoutFlying) == 0 {
 				withoutFlying = []types.Type{types.Normal}
@@ -209,7 +235,7 @@ func (resolver *Resolver) damage(state *engine.StateSnapshot, attacker, defender
 		}
 	}
 
-	if state.Field.Terrain.Kind == moves.TerrainMisty && isGrounded(&defender) && move.Type == types.Dragon {
+	if state.Field.Terrain.Kind == moves.TerrainMisty && isGrounded(defender) && move.Type == types.Dragon {
 		effectiveness *= 0.5
 	}
 
@@ -225,6 +251,13 @@ func (resolver *Resolver) damage(state *engine.StateSnapshot, attacker, defender
 		return
 	}
 
+	var preItemEffectiveness float64 = effectiveness
+	attackerContext.effectiveness = effectiveness
+	defenderContext.effectiveness = effectiveness
+	dispatchEffects(effectDamageFinal, &attackerContext)
+	dispatchEffects(effectDamageFinal, &defenderContext)
+	effectiveness = attackerContext.effectiveness * defenderContext.effectiveness / preItemEffectiveness
+
 	if move.Flags.Has(moves.FlagMinimize) && defender.Volatile.Minimized {
 		effectiveness *= 2
 	}
@@ -235,77 +268,5 @@ func (resolver *Resolver) damage(state *engine.StateSnapshot, attacker, defender
 
 	base = max(int(math.Floor(float64(base)*effectiveness)), 1)
 	amount = base
-	return
-}
-
-// isCritical rolls critical-hit odds from the move and active critical-stage effects.
-func (resolver *Resolver) isCritical(attacker engine.Pokemon, move *moves.Move) (critical bool, err error) {
-	var stage int = max(0, move.CritRatio-1)
-	if attacker.Volatile.FocusEnergy {
-		stage += 2
-	}
-
-	if attacker.Volatile.DragonCheer {
-		stage++
-		if speciesHasType(&attacker, types.Dragon) {
-			stage++
-		}
-	}
-
-	if attacker.Volatile.LaserFocus || stage >= 3 {
-		critical = true
-		return
-	}
-
-	var denominator int
-	switch stage {
-	case 0:
-		denominator = 24
-	case 1:
-		denominator = 8
-	case 2:
-		denominator = 2
-	}
-
-	var roll int
-	if roll, err = resolver.randomIntn(denominator); err != nil {
-		return
-	}
-
-	critical = roll == 0
-	return
-}
-
-// withoutType returns a compact copy of a type list without one temporary immunity type.
-func withoutType(elements []types.Type, removed types.Type) (remaining []types.Type) {
-	remaining = make([]types.Type, 0, len(elements))
-	for _, element := range elements {
-		if element != removed {
-			remaining = append(remaining, element)
-		}
-	}
-
-	return
-}
-
-// moveAttackStage selects the stage matching a move's damage category.
-func moveAttackStage(attacker engine.Pokemon, move *moves.Move) (stage int) {
-	if move.Category == moves.CategoryPhysical {
-		stage = attacker.Stages.Attack
-	} else {
-		stage = attacker.Stages.SpecialAttack
-	}
-
-	return
-}
-
-// moveDefenseStage selects the stage matching a move's damage category.
-func moveDefenseStage(defender engine.Pokemon, move *moves.Move) (stage int) {
-	if move.Category == moves.CategoryPhysical {
-		stage = defender.Stages.Defense
-	} else {
-		stage = defender.Stages.SpecialDefense
-	}
-
 	return
 }

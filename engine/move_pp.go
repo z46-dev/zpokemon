@@ -3,6 +3,7 @@ package engine
 import (
 	"fmt"
 
+	"github.com/z46-dev/zpokemon/dex/items"
 	"github.com/z46-dev/zpokemon/dex/moves"
 	"github.com/z46-dev/zpokemon/regulation"
 )
@@ -200,7 +201,7 @@ func moveOptions(pokemon Pokemon) (options []MoveOption) {
 			pp = pokemon.PP[index]
 		}
 
-		if pp.Current <= 0 || !moveAllowedByConditions(pokemon, move) {
+		if pp.Current <= 0 || !moveAllowedByConditions(pokemon, move) || choiceLocked(pokemon, move) {
 			continue
 		}
 
@@ -230,6 +231,10 @@ func allMoveOptions(pokemon Pokemon) (options []MoveOption) {
 
 // moveAllowedByConditions reports whether volatile restrictions permit a move choice.
 func moveAllowedByConditions(pokemon Pokemon, move *moves.Move) (allowed bool) {
+	if pokemon.Item == items.ByID.Assaultvest && pokemon.Volatile.EmbargoTurns == 0 && move.Category == moves.CategoryStatus {
+		return
+	}
+
 	if pokemon.Volatile.BideTurns > 0 && move != moves.ByID.Bide {
 		return
 	}
