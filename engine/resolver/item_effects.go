@@ -1,6 +1,7 @@
 package resolver
 
 import (
+	"github.com/z46-dev/zpokemon/dex/abilities"
 	"github.com/z46-dev/zpokemon/dex/items"
 	"github.com/z46-dev/zpokemon/dex/moves"
 	"github.com/z46-dev/zpokemon/dex/types"
@@ -45,8 +46,7 @@ func applyDamageItem(context *effectContext) {
 
 		if isGem(context.pokemon.Item) && gemBoostsType(context.pokemon.Item, context.move.Type) {
 			context.basePowerMultiplier *= 1.3
-			var consumed *items.Item = context.pokemon.Item
-			context.pokemon.Item = nil
+			var consumed *items.Item = removeHeldItem(context.pokemon)
 			*context.events = append(*context.events, engine.Event{Kind: engine.EventItemConsumed, Actor: context.target, Target: &context.target, Item: consumed})
 		}
 
@@ -66,8 +66,8 @@ func applyDamageItem(context *effectContext) {
 func applyTypeItemImmunity(context *effectContext) {
 	if context.move.Type == types.Ground && context.pokemon.Item == items.ByID.Airballoon && !itemSuppressed(context.pokemon) {
 		context.immune = true
-		var consumed *items.Item = context.pokemon.Item
-		context.pokemon.Item = nil
+
+		var consumed *items.Item = removeHeldItem(context.pokemon)
 		*context.events = append(*context.events, engine.Event{Kind: engine.EventItemConsumed, Actor: context.target, Target: &context.target, Item: consumed})
 	}
 }
@@ -86,17 +86,25 @@ func applyFinalDamageItem(context *effectContext) {
 		return
 	}
 
-	if context.effectiveness > 1 && resistanceBerryMatches(context.pokemon.Item, context.move.Type) {
+	if context.effectiveness > 1 && !unnervePreventsBerry(context.state, context.target.SideID) && resistanceBerryMatches(context.pokemon.Item, context.move.Type) {
 		context.effectiveness *= 0.5
-		var consumed *items.Item = context.pokemon.Item
-		context.pokemon.Item = nil
+		if context.pokemon.Ability == abilities.ByID.Ripen && !abilitySuppressed(context.pokemon) {
+			context.effectiveness *= 0.5
+		}
+
+		var consumed *items.Item = eatHeldBerry(context.pokemon)
+		applyCheekPouch(context.pokemon, context.target, context.events, consumed)
 		*context.events = append(*context.events, engine.Event{Kind: engine.EventItemConsumed, Actor: context.target, Target: &context.target, Item: consumed})
 	}
 }
 
 // applyPostHitItem resolves threshold berries and damage-triggered held items.
-func applyPostHitItem(pokemon *engine.Pokemon, target engine.PokemonTarget, move *moves.Move, hpDamage int, superEffective bool, events *[]engine.Event) {
+func applyPostHitItem(state *engine.StateSnapshot, pokemon *engine.Pokemon, target engine.PokemonTarget, move *moves.Move, hpDamage int, superEffective bool, events *[]engine.Event) {
 	if pokemon.Item == nil || hpDamage == 0 || itemSuppressed(pokemon) {
+		return
+	}
+
+	if pokemon.Item.IsBerry && unnervePreventsBerry(state, target.SideID) {
 		return
 	}
 
@@ -107,7 +115,13 @@ func applyPostHitItem(pokemon *engine.Pokemon, target engine.PokemonTarget, move
 			return
 		}
 
-		if healPokemon(pokemon, moves.EffectRatio{Numerator: 1, Denominator: 4}) > 0 {
+		var ratio moves.EffectRatio = moves.EffectRatio{Numerator: 1, Denominator: 4}
+		if pokemon.Ability == abilities.ByID.Ripen && !abilitySuppressed(pokemon) {
+			ratio.Numerator = 1
+			ratio.Denominator = 2
+		}
+
+		if healPokemon(pokemon, ratio) > 0 {
 			*events = append(*events, engine.Event{Kind: engine.EventHealed, Actor: target, Target: &target})
 		}
 	case items.ByID.Keeberry:
@@ -129,14 +143,22 @@ func applyPostHitItem(pokemon *engine.Pokemon, target engine.PokemonTarget, move
 		return
 	}
 
-	var consumed *items.Item = pokemon.Item
-	pokemon.Item = nil
+	if pokemon.Item.IsBerry && pokemon.Ability == abilities.ByID.Ripen && !abilitySuppressed(pokemon) {
+		stages.Attack *= 2
+		stages.Defense *= 2
+		stages.SpecialAttack *= 2
+		stages.SpecialDefense *= 2
+		stages.Speed *= 2
+	}
+
+	var consumed *items.Item = eatHeldBerry(pokemon)
 	if stages != (moves.StatStages{}) {
 		if applied := applyStatStages(pokemon, stages); applied != (moves.StatStages{}) {
 			*events = append(*events, engine.Event{Kind: engine.EventStatStagesChanged, Actor: target, Target: &target, Stages: applied})
 		}
 	}
 
+	applyCheekPouch(pokemon, target, events, consumed)
 	*events = append(*events, engine.Event{Kind: engine.EventItemConsumed, Actor: target, Target: &target, Item: consumed})
 }
 
@@ -164,7 +186,7 @@ func applyResidualItem(context *effectContext) {
 			status = moves.StatusToxic
 		}
 
-		if !statusImmune(context.state, context.pokemon, context.target, status, "") && !terrainPreventsStatus(context.state, context.target, status) {
+		if !statusImmune(context.state, context.pokemon, context.target, status, "", false) && !terrainPreventsStatus(context.state, context.target, status) {
 			context.pokemon.Status = status
 			*context.events = append(*context.events, engine.Event{Kind: engine.EventStatusChanged, Actor: context.target, Target: &context.target, Status: status})
 		}
@@ -172,12 +194,11 @@ func applyResidualItem(context *effectContext) {
 		return
 	}
 
-	applyThresholdBerry(context)
 }
 
 // applyThresholdBerry activates HP and stat berries once their holder is low enough.
-func applyThresholdBerry(context *effectContext) {
-	if context.pokemon.HP <= 0 || context.pokemon.Item == nil || itemSuppressed(context.pokemon) {
+func (resolver *Resolver) applyThresholdBerry(context *effectContext) (err error) {
+	if context.pokemon.HP <= 0 || context.pokemon.Item == nil || itemSuppressed(context.pokemon) || context.pokemon.Item.IsBerry && unnervePreventsBerry(context.state, context.target.SideID) {
 		return
 	}
 
@@ -188,6 +209,10 @@ func applyThresholdBerry(context *effectContext) {
 	)
 
 	switch context.pokemon.Item {
+	case items.ByID.Berry:
+		threshold, amount = context.pokemon.MaxHP/2, 10
+	case items.ByID.Goldberry:
+		threshold, amount = context.pokemon.MaxHP/2, 30
 	case items.ByID.Oranberry:
 		threshold, amount = context.pokemon.MaxHP/2, 10
 	case items.ByID.Sitrusberry:
@@ -206,16 +231,61 @@ func applyThresholdBerry(context *effectContext) {
 		threshold, stages.SpecialAttack = context.pokemon.MaxHP/4, 1
 	case items.ByID.Apicotberry:
 		threshold, stages.SpecialDefense = context.pokemon.MaxHP/4, 1
+	case items.ByID.Starfberry:
+		threshold = context.pokemon.MaxHP / 4
+		var available []moves.StatStages
+		if context.pokemon.Stages.Attack < 6 {
+			available = append(available, moves.StatStages{Attack: 2})
+		}
+
+		if context.pokemon.Stages.Defense < 6 {
+			available = append(available, moves.StatStages{Defense: 2})
+		}
+
+		if context.pokemon.Stages.SpecialAttack < 6 {
+			available = append(available, moves.StatStages{SpecialAttack: 2})
+		}
+
+		if context.pokemon.Stages.SpecialDefense < 6 {
+			available = append(available, moves.StatStages{SpecialDefense: 2})
+		}
+
+		if context.pokemon.Stages.Speed < 6 {
+			available = append(available, moves.StatStages{Speed: 2})
+		}
+
+		if len(available) == 0 {
+			return
+		}
+
+		var selected int
+		if selected, err = resolver.randomIntn(len(available)); err != nil {
+			return
+		}
+
+		stages = available[selected]
 	default:
 		return
+	}
+
+	if context.pokemon.Ability == abilities.ByID.Gluttony && !abilitySuppressed(context.pokemon) && threshold > 0 && threshold <= context.pokemon.MaxHP/4 {
+		threshold = context.pokemon.MaxHP / 2
+	}
+
+	if context.pokemon.Item.IsBerry && context.pokemon.Ability == abilities.ByID.Ripen && !abilitySuppressed(context.pokemon) {
+		amount *= 2
+		stages.Attack *= 2
+		stages.Defense *= 2
+		stages.SpecialAttack *= 2
+		stages.SpecialDefense *= 2
+		stages.Speed *= 2
 	}
 
 	if context.pokemon.HP > threshold {
 		return
 	}
 
-	var consumed *items.Item = context.pokemon.Item
-	context.pokemon.Item = nil
+	var consumed *items.Item = eatHeldBerry(context.pokemon)
 	if amount > 0 {
 		if healPokemonAmount(context.pokemon, amount) > 0 {
 			*context.events = append(*context.events, engine.Event{Kind: engine.EventHealed, Actor: context.target, Target: &context.target})
@@ -229,4 +299,6 @@ func applyThresholdBerry(context *effectContext) {
 	}
 
 	*context.events = append(*context.events, engine.Event{Kind: engine.EventItemConsumed, Actor: context.target, Target: &context.target, Item: consumed})
+	applyCheekPouch(context.pokemon, context.target, context.events, consumed)
+	return
 }

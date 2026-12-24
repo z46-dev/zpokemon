@@ -8,8 +8,8 @@ import (
 	"github.com/z46-dev/zpokemon/engine"
 )
 
-// applyResidualDamage applies major status, seed, and partial-trapping damage at the end of a turn.
-func applyResidualDamage(state *engine.StateSnapshot, events *[]engine.Event) {
+// applyResidualDamage applies end-of-turn damage and residual abilities.
+func (resolver *Resolver) applyResidualDamage(state *engine.StateSnapshot, events *[]engine.Event) (err error) {
 	for playerIndex := range state.Players {
 		var player *engine.Player = &state.Players[playerIndex]
 		for _, teamIndex := range player.ActiveIndices {
@@ -24,15 +24,15 @@ func applyResidualDamage(state *engine.StateSnapshot, events *[]engine.Event) {
 			}
 
 			var target engine.PokemonTarget = engine.PokemonTarget{SideID: player.SideID, PlayerID: player.ID, TeamIndex: teamIndex}
-			if state.Field.Weather.Kind == moves.WeatherSandstorm && !sandstormImmune(pokemon) {
-				applyWeatherResidualHit(pokemon, target, max(1, pokemon.MaxHP/16), state.Field.Weather.Kind, events)
+			if effectiveWeather(state) == moves.WeatherSandstorm && !sandstormImmune(pokemon) {
+				applyWeatherResidualHit(pokemon, target, max(1, pokemon.MaxHP/16), effectiveWeather(state), events)
 				if pokemon.HP <= 0 {
 					continue
 				}
 			}
 
-			if state.Field.Weather.Kind == moves.WeatherHail && !hailImmune(pokemon) {
-				applyWeatherResidualHit(pokemon, target, max(1, pokemon.MaxHP/16), state.Field.Weather.Kind, events)
+			if effectiveWeather(state) == moves.WeatherHail && !hailImmune(pokemon) {
+				applyWeatherResidualHit(pokemon, target, max(1, pokemon.MaxHP/16), effectiveWeather(state), events)
 				if pokemon.HP <= 0 {
 					continue
 				}
@@ -70,7 +70,12 @@ func applyResidualDamage(state *engine.StateSnapshot, events *[]engine.Event) {
 				)
 
 				if source, sourceErr = activePokemon(state, pokemon.LeechSeedSource); sourceErr == nil && source.HP > 0 {
-					if healPokemonAmount(source, drained) > 0 {
+					var healing int = drained
+					if source.Item == items.ByID.Bigroot && !itemSuppressed(source) {
+						healing = healing * 13 / 10
+					}
+
+					if healPokemonAmount(source, healing) > 0 {
 						*events = append(*events, engine.Event{Kind: engine.EventHealed, Actor: pokemon.LeechSeedSource, Target: &pokemon.LeechSeedSource, Move: moves.ByID.Leechseed})
 					}
 				}
@@ -87,7 +92,12 @@ func applyResidualDamage(state *engine.StateSnapshot, events *[]engine.Event) {
 					pokemon.PartialTrapSource = engine.PokemonTarget{}
 					*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: target, Target: &target, Volatile: moves.VolatilePartiallytrapped})
 				} else {
-					applyResidualHit(pokemon, target, max(1, pokemon.MaxHP/8), "", moves.VolatilePartiallytrapped, events)
+					var trapDamage int = max(1, pokemon.MaxHP/8)
+					if source.Item == items.ByID.Bindingband && !itemSuppressed(source) {
+						trapDamage = max(1, pokemon.MaxHP/6)
+					}
+
+					applyResidualHit(pokemon, target, trapDamage, "", moves.VolatilePartiallytrapped, events)
 					if pokemon.PartialTrapTurns > 0 {
 						pokemon.PartialTrapTurns--
 					}
@@ -133,10 +143,49 @@ func applyResidualDamage(state *engine.StateSnapshot, events *[]engine.Event) {
 				}
 			}
 
+			if err = resolver.applyStatusCuringAbility(state, pokemon, target, events); err != nil {
+				return
+			}
+
 			var context effectContext = effectContext{state: state, pokemon: pokemon, target: target, events: events}
 			dispatchEffects(effectResidual, &context)
+			if err = resolver.applyThresholdBerry(&context); err != nil {
+				return
+			}
+
+			if err = resolver.applyHarvest(state, pokemon, target, events); err != nil {
+				return
+			}
 		}
 	}
+
+	return
+}
+
+// applyStatusCuringAbility resolves Hydration and Shed Skin after residual damage.
+func (resolver *Resolver) applyStatusCuringAbility(state *engine.StateSnapshot, pokemon *engine.Pokemon, target engine.PokemonTarget, events *[]engine.Event) (err error) {
+	if pokemon.Status == "" || abilitySuppressed(pokemon) {
+		return
+	}
+
+	if pokemon.Ability == abilities.ByID.Hydration && (effectiveWeather(state) == moves.WeatherRain || effectiveWeather(state) == moves.WeatherHeavyRain) {
+		clearMajorStatus(pokemon)
+		*events = append(*events, engine.Event{Kind: engine.EventStatusChanged, Actor: target, Target: &target})
+		return
+	}
+
+	if pokemon.Ability != abilities.ByID.Shedskin {
+		return
+	}
+
+	var roll int
+	if roll, err = resolver.randomIntn(3); err != nil || roll != 0 {
+		return
+	}
+
+	clearMajorStatus(pokemon)
+	*events = append(*events, engine.Event{Kind: engine.EventStatusChanged, Actor: target, Target: &target})
+	return
 }
 
 // hailImmune reports whether ice typing, Overcoat, or Safety Goggles block hail chip.
@@ -147,6 +196,10 @@ func hailImmune(pokemon *engine.Pokemon) (immune bool) {
 
 // applyWeatherResidualHit applies field chip damage and identifies its weather in the event.
 func applyWeatherResidualHit(pokemon *engine.Pokemon, target engine.PokemonTarget, amount int, weather moves.Weather, events *[]engine.Event) {
+	if pokemon.Ability == abilities.ByID.Magicguard && !abilitySuppressed(pokemon) {
+		return
+	}
+
 	var damage int = min(amount, pokemon.HP)
 	pokemon.HP -= damage
 	*events = append(*events, engine.Event{Kind: engine.EventResidualDamage, Actor: target, Target: &target, Amount: damage, Weather: weather})
@@ -163,6 +216,10 @@ func sandstormImmune(pokemon *engine.Pokemon) (immune bool) {
 
 // applyResidualHit subtracts a capped residual hit and emits a faint event when needed.
 func applyResidualHit(pokemon *engine.Pokemon, target engine.PokemonTarget, amount int, status moves.Status, volatile moves.VolatileStatus, events *[]engine.Event) (damage int) {
+	if pokemon.Ability == abilities.ByID.Magicguard && !abilitySuppressed(pokemon) {
+		return
+	}
+
 	damage = min(amount, pokemon.HP)
 	pokemon.HP -= damage
 	*events = append(*events, engine.Event{Kind: engine.EventResidualDamage, Actor: target, Target: &target, Amount: damage, Status: status, Volatile: volatile})

@@ -38,6 +38,7 @@ type Regulation struct {
 	format               Format
 	sameTypeAttackBonus  float64
 	megaEvolutionEnabled bool
+	zMovesEnabled        bool
 	hideOpponentHealth   bool
 	whitelistedSpecies   map[*species.Species]struct{}
 	blacklistedSpecies   map[*species.Species]struct{}

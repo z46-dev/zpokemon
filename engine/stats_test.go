@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/z46-dev/zpokemon/dex/items"
 	"github.com/z46-dev/zpokemon/dex/moves"
 	"github.com/z46-dev/zpokemon/dex/natures"
 	"github.com/z46-dev/zpokemon/dex/species"
@@ -24,14 +25,48 @@ func TestCalculateTraditionalStats(t *testing.T) {
 	assert.Equal(t, StatSpread{HP: 289, Attack: 278, Defense: 193, SpecialAttack: 135, SpecialDefense: 171, Speed: 171}, stats)
 }
 
+// TestCreatePokemonAppliesRequiredHeldItemForm checks Origin and Primal form setup from typed links.
+func TestCreatePokemonAppliesRequiredHeldItemForm(t *testing.T) {
+	var (
+		pokemon Pokemon
+		err     error
+	)
+
+	pokemon, err = createPokemon(PokemonConfig{Species: species.ByID.Dialga, Moves: []*moves.Move{moves.ByID.Tackle}, Item: items.ByID.Adamantcrystal, Level: 50}, StatModeTraditional, regulation.PPModeTraditional)
+	assert.NoError(t, err)
+	assert.Equal(t, species.ByID.Dialgaorigin, pokemon.Species)
+	assert.Equal(t, species.ByID.Dialgaorigin.Abilities.Primary, pokemon.Ability)
+	assert.Equal(t, species.ByID.Dialgaorigin.Types, pokemon.Types)
+
+	pokemon, err = createPokemon(PokemonConfig{Species: species.ByID.Groudon, Moves: []*moves.Move{moves.ByID.Tackle}, Item: items.ByID.Redorb, Level: 50}, StatModeTraditional, regulation.PPModeTraditional)
+	assert.NoError(t, err)
+	assert.Equal(t, species.ByID.Groudonprimal, pokemon.Species)
+
+	pokemon, err = createPokemon(PokemonConfig{Species: species.ByID.Silvally, Moves: []*moves.Move{moves.ByID.Tackle}, Item: items.ByID.Bugmemory, Level: 50}, StatModeTraditional, regulation.PPModeTraditional)
+	assert.NoError(t, err)
+	assert.Equal(t, species.ByID.Silvallybug, pokemon.Species)
+
+	pokemon, err = createPokemon(PokemonConfig{Species: species.ByID.Charizard, Moves: []*moves.Move{moves.ByID.Tackle}, Item: items.ByID.Charizarditex, Level: 50}, StatModeTraditional, regulation.PPModeTraditional)
+	assert.NoError(t, err)
+	assert.Equal(t, species.ByID.Charizard, pokemon.Species)
+
+	pokemon, err = createPokemon(PokemonConfig{Species: species.ByID.Genesect, Moves: []*moves.Move{moves.ByID.Tackle}, Item: items.ByID.Burndrive, Level: 50}, StatModeTraditional, regulation.PPModeTraditional)
+	assert.NoError(t, err)
+	assert.Equal(t, species.ByID.Genesectburn, pokemon.Species)
+
+	pokemon, err = createPokemon(PokemonConfig{Species: species.ByID.Ogerpon, Moves: []*moves.Move{moves.ByID.Tackle}, Item: items.ByID.Cornerstonemask, Level: 50}, StatModeTraditional, regulation.PPModeTraditional)
+	assert.NoError(t, err)
+	assert.Equal(t, species.ByID.Ogerponcornerstone, pokemon.Species)
+}
+
 // TestCalculateChampionsStats checks stat points, alignment, and HP calculation.
 func TestCalculateChampionsStats(t *testing.T) {
 	var (
 		stats StatSpread
 		err   error
 	)
-	stats, err = CalculateStats(species.ByID.Bulbasaur, 50, natures.ByName.Adamant, StatSpread{}, StatSpread{},
-		StatSpread{HP: 2, Defense: 32, SpecialAttack: 32}, StatModeChampions)
+
+	stats, err = CalculateStats(species.ByID.Bulbasaur, 50, natures.ByName.Adamant, StatSpread{}, StatSpread{}, StatSpread{HP: 2, Defense: 32, SpecialAttack: 32}, StatModeChampions)
 	assert.NoError(t, err)
 	assert.Equal(t, StatSpread{HP: 122, Attack: 75, Defense: 101, SpecialAttack: 105, SpecialDefense: 85, Speed: 65}, stats)
 }

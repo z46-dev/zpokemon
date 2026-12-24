@@ -43,6 +43,12 @@ func (regulation *Regulation) MegaEvolutionEnabled() (enabled bool) {
 	return
 }
 
+// ZMovesEnabled reports whether Z-Moves are permitted.
+func (regulation *Regulation) ZMovesEnabled() (enabled bool) {
+	enabled = regulation.zMovesEnabled
+	return
+}
+
 // HidesOpponentHealth reports whether the regulation exposes opponent HP as percentages only.
 func (regulation *Regulation) HidesOpponentHealth() (hidden bool) {
 	hidden = regulation.hideOpponentHealth

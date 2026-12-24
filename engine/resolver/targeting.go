@@ -119,7 +119,7 @@ func (resolver *Resolver) selectTargets(state engine.StateSnapshot, action engin
 			return
 		}
 
-		if target.SideID == action.Actor.SideID {
+		if target.SideID == action.Actor.SideID && move.Target != moves.TargetAny {
 			err = fmt.Errorf("moves cannot target an ally with this target mode")
 			return
 		}
@@ -129,24 +129,27 @@ func (resolver *Resolver) selectTargets(state engine.StateSnapshot, action engin
 			return
 		}
 
-		target = redirectSingleTarget(state, action.Actor.SideID, attacker, target)
+		if target.SideID != action.Actor.SideID {
+			target = redirectSingleTarget(state, action.Actor.SideID, attacker, target)
+		}
+
 		targets = append(targets, target)
 		return
 	}
 
 	for _, player := range state.Players {
-		if player.SideID == action.Actor.SideID || sideIsForfeited(state.Sides, player.SideID) {
+		if (move.Target != moves.TargetAny && player.SideID == action.Actor.SideID) || sideIsForfeited(state.Sides, player.SideID) {
 			continue
 		}
 
 		for _, teamIndex := range player.ActiveIndices {
-			if player.Team[teamIndex].HP > 0 {
+			if player.Team[teamIndex].HP > 0 && (player.ID != action.Actor.PlayerID || teamIndex != action.Actor.TeamIndex) {
 				targets = append(targets, engine.PokemonTarget{SideID: player.SideID, PlayerID: player.ID, TeamIndex: teamIndex})
 			}
 		}
 	}
 
-	if move.Target != moves.TargetNormal {
+	if move.Target != moves.TargetNormal && move.Target != moves.TargetAny {
 		err = fmt.Errorf("resolver does not support target mode %q", move.Target)
 		return
 	}

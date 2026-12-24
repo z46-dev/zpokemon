@@ -38,6 +38,10 @@ func (resolver *Resolver) Initialize(state engine.StateSnapshot) (initialized en
 				source  engine.PokemonTarget = engine.PokemonTarget{SideID: player.SideID, PlayerID: player.ID, TeamIndex: teamIndex}
 			)
 
+			if pokemon.Ability == abilities.ByID.Slowstart && !abilitySuppressed(pokemon) {
+				pokemon.SlowStartTurns = 5
+			}
+
 			applyWeatherAbility(&initialized, pokemon, source, &events)
 			applyTerrainAbility(&initialized, pokemon, source, &events)
 		}

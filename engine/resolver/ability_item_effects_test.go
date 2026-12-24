@@ -41,6 +41,33 @@ func TestResolveIntimidateAppliesOnSwitchIn(t *testing.T) {
 	assert.Equal(t, engine.EventStatStagesChanged, result.Events[1].Kind)
 }
 
+// TestAdrenalineOrbTriggersFromIntimidate checks its stat-drop interaction.
+func TestAdrenalineOrbTriggersFromIntimidate(t *testing.T) {
+	var (
+		state  engine.StateSnapshot
+		result engine.Resolution
+		err    error
+	)
+
+	state.Sides = []engine.Side{{ID: "red"}, {ID: "blue"}}
+	state.Players = []engine.Player{
+		{ID: "p1", SideID: "red", ActiveIndices: []int{0}, Team: []engine.Pokemon{
+			{Species: species.ByID.Bulbasaur, HP: 50, MaxHP: 50},
+			{Species: species.ByID.Bulbasaur, Ability: abilities.ByID.Intimidate, HP: 50, MaxHP: 50},
+		}},
+		{ID: "p2", SideID: "blue", ActiveIndices: []int{0}, Team: []engine.Pokemon{{Species: species.ByID.Squirtle, Item: items.ByID.Adrenalineorb, HP: 50, MaxHP: 50}}},
+	}
+
+	if result, err = resolver.NewWithRandomSource(regulation.Champions(), fixedRandom{}).Resolve(state, []engine.PlayerAction{
+		{PlayerID: "p1", Actor: engine.PokemonTarget{SideID: "red", PlayerID: "p1", TeamIndex: 0}, Action: engine.Action{Kind: engine.ActionSwitch, SwitchTo: 1}},
+	}); !assert.NoError(t, err) {
+		return
+	}
+
+	assert.Equal(t, 1, result.State.Players[1].Team[0].Stages.Speed)
+	assert.Nil(t, result.State.Players[1].Team[0].Item)
+}
+
 // TestResolveLevitateBlocksGroundMoves checks its immunity and Gastro Acid suppression.
 func TestResolveLevitateBlocksGroundMoves(t *testing.T) {
 	var (
@@ -73,6 +100,35 @@ func TestResolveLevitateBlocksGroundMoves(t *testing.T) {
 	assert.NoError(t, err)
 	blocked = result.State.Players[1].Team[0].HP
 	assert.Less(t, blocked, 100)
+}
+
+// TestBulletproofBlocksProjectileMoves checks the shared move-flag immunity path.
+func TestBulletproofBlocksProjectileMoves(t *testing.T) {
+	var (
+		attacker engine.Pokemon = mechanicPokemon(species.ByID.Bulbasaur, moves.ByID.Sludgebomb, 500, 500, engine.StatSpread{Attack: 100, Defense: 100, SpecialAttack: 250, SpecialDefense: 100, Speed: 100})
+		defender engine.Pokemon = mechanicPokemon(species.ByID.Squirtle, moves.ByID.Tackle, 500, 500, engine.StatSpread{Attack: 100, Defense: 100, SpecialAttack: 100, SpecialDefense: 100, Speed: 50})
+		result   engine.Resolution
+	)
+
+	defender.Ability = abilities.ByID.Bulletproof
+	result = resolveOneMove(t, attacker, defender, engine.Action{Kind: engine.ActionUseMove, Move: moves.ByID.Sludgebomb}, fixedRandom{})
+	assert.Equal(t, 500, result.State.Players[1].Team[0].HP)
+	assert.Equal(t, engine.EventMoveImmune, result.Events[0].Kind)
+}
+
+// TestDampBlocksSelfDestructingMoves checks the shared global active ability path.
+func TestDampBlocksSelfDestructingMoves(t *testing.T) {
+	var (
+		attacker engine.Pokemon = mechanicPokemon(species.ByID.Bulbasaur, moves.ByID.Explosion, 500, 500, engine.StatSpread{Attack: 250, Defense: 100, SpecialAttack: 100, SpecialDefense: 100, Speed: 100})
+		defender engine.Pokemon = mechanicPokemon(species.ByID.Squirtle, moves.ByID.Tackle, 500, 500, engine.StatSpread{Attack: 100, Defense: 100, SpecialAttack: 100, SpecialDefense: 100, Speed: 50})
+		result   engine.Resolution
+	)
+
+	defender.Ability = abilities.ByID.Damp
+	result = resolveOneMove(t, attacker, defender, engine.Action{Kind: engine.ActionUseMove, Move: moves.ByID.Explosion}, fixedRandom{})
+	assert.Equal(t, 500, result.State.Players[1].Team[0].HP)
+	assert.Equal(t, 500, result.State.Players[0].Team[0].HP)
+	assert.Equal(t, engine.EventMoveBlocked, result.Events[0].Kind)
 }
 
 // TestResolveLeftoversRecoversAndEmbargoSuppresses checks residual item timing and suppression.

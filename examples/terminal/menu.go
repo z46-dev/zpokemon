@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 
+	"github.com/z46-dev/zpokemon/dex/items"
 	"github.com/z46-dev/zpokemon/dex/moves"
 	"github.com/z46-dev/zpokemon/engine"
 )
@@ -21,6 +22,8 @@ const (
 // showActionOptions displays the top-level Battle and Switch choices.
 func (game *terminalBattle) showActionOptions() {
 	game.menuMode = menuAction
+	game.megaEvolutionSelected = false
+	game.zMoveSelected = false
 	game.choices.Clear()
 	game.choices.SetTitle(" Choose an action ")
 	game.choices.AddItem("Battle", "", 0, func() {
@@ -39,9 +42,40 @@ func (game *terminalBattle) showBattleOptions() {
 	game.menuMode = menuBattle
 	game.choices.Clear()
 	game.choices.SetTitle(" Battle · choose a move ")
+	if game.request.CanMegaEvolve {
+		var label string = "Mega Evolution: off"
+		if game.megaEvolutionSelected {
+			label = "Mega Evolution: on"
+		}
+
+		game.choices.AddItem(label, "Toggle before choosing a move", 0, func() {
+			game.megaEvolutionSelected = !game.megaEvolutionSelected
+			game.showBattleOptions()
+		})
+	}
+
+	if game.request.CanUseZMove {
+		var label string = "Z-Move: off"
+		if game.zMoveSelected {
+			label = "Z-Move: on"
+		}
+
+		game.choices.AddItem(label, "Use the compatible crystal with the selected move", 0, func() {
+			game.zMoveSelected = !game.zMoveSelected
+			game.showBattleOptions()
+		})
+	}
+
 	for _, move := range game.request.Moves {
 		if !supportedMenuMove(move) {
 			continue
+		}
+		var displayMove *moves.Move = move
+		if game.zMoveSelected {
+			displayMove = zMoveMenuMove(game.request.Active.Item, move)
+			if displayMove == nil {
+				continue
+			}
 		}
 
 		var (
@@ -50,34 +84,90 @@ func (game *terminalBattle) showBattleOptions() {
 			priorityLabel string
 		)
 
-		if move.Category == moves.CategoryStatus {
+		if displayMove.Category == moves.CategoryStatus {
 			effectiveness = "status"
 		} else {
-			effectiveness = moveEffectiveness(game.view, move)
+			effectiveness = moveEffectiveness(game.view, displayMove)
 		}
 
-		if move.Priority != 0 {
-			priorityLabel = fmt.Sprintf(" · priority %+d", move.Priority)
+		if displayMove.Priority != 0 {
+			priorityLabel = fmt.Sprintf(" · priority %+d", displayMove.Priority)
 		}
 
 		var description string
-		if move.Category == moves.CategoryStatus && move.AlwaysHits {
-			description = fmt.Sprintf("%s · status · always hits%s", move.Name, priorityLabel)
-		} else if move.Category == moves.CategoryStatus {
-			description = fmt.Sprintf("%s · status · %d%% acc%s", move.Name, move.Accuracy, priorityLabel)
-		} else if move.AlwaysHits {
-			description = fmt.Sprintf("%s · %s · %d power · always hits · %s%s", move.Name, move.Type, move.BasePower, effectiveness, priorityLabel)
+		if displayMove.Category == moves.CategoryStatus && displayMove.AlwaysHits {
+			description = fmt.Sprintf("%s · status · always hits%s", displayMove.Name, priorityLabel)
+		} else if displayMove.Category == moves.CategoryStatus {
+			description = fmt.Sprintf("%s · status · %d%% acc%s", displayMove.Name, displayMove.Accuracy, priorityLabel)
+		} else if displayMove.AlwaysHits {
+			description = fmt.Sprintf("%s · %s · %d power · always hits · %s%s", displayMove.Name, displayMove.Type, displayMove.BasePower, effectiveness, priorityLabel)
 		} else {
-			description = fmt.Sprintf("%s · %s · %d power · %d%% acc · %s%s", move.Name, move.Type, move.BasePower, move.Accuracy, effectiveness, priorityLabel)
+			description = fmt.Sprintf("%s · %s · %d power · %d%% acc · %s%s", displayMove.Name, displayMove.Type, displayMove.BasePower, displayMove.Accuracy, effectiveness, priorityLabel)
 		}
 
 		game.choices.AddItem(description, "", 0, func() {
-			game.submitPlayerAction(game.request, engine.Action{Kind: engine.ActionUseMove, Move: selectedMove})
+			game.submitPlayerAction(game.request, engine.Action{Kind: engine.ActionUseMove, Move: selectedMove, MegaEvolve: game.megaEvolutionSelected, UseZMove: game.zMoveSelected})
 		})
 	}
 
 	game.addBackOption()
 	game.choices.SetCurrentItem(0)
+}
+
+// zMoveMenuMove returns the powered move preview for a compatible held crystal.
+func zMoveMenuMove(item *items.Item, move *moves.Move) (powered *moves.Move) {
+	if item == nil || move == nil || item.ZMoveFrom != nil && item.ZMoveFrom != move || item.ZMoveType.IsValid() && move.Category != moves.CategoryStatus && item.ZMoveType != move.Type {
+		return
+	}
+
+	var poweredMove moves.Move = *move
+	if move.Category == moves.CategoryStatus {
+		poweredMove.Name = "Z-" + move.Name
+	} else if item.ZMove != nil {
+		poweredMove.Name = item.ZMove.Name
+		poweredMove.BasePower = item.ZMove.BasePower
+		poweredMove.Effects = item.ZMove.Effects
+	} else {
+		var universalMove *moves.Move = engine.ZMoveForType(item.ZMoveType)
+		if universalMove == nil {
+			return
+		}
+
+		poweredMove.Name = universalMove.Name
+		poweredMove.BasePower = terminalZMoveBasePower(move.BasePower)
+	}
+
+	poweredMove.Flags = move.Flags
+	powered = &poweredMove
+	return
+}
+
+// terminalZMoveBasePower maps a source move power to its universal Z-Move power.
+func terminalZMoveBasePower(basePower int) (power int) {
+	switch {
+	case basePower <= 55:
+		power = 100
+	case basePower <= 65:
+		power = 120
+	case basePower <= 75:
+		power = 140
+	case basePower <= 85:
+		power = 160
+	case basePower <= 95:
+		power = 175
+	case basePower <= 100:
+		power = 180
+	case basePower <= 110:
+		power = 185
+	case basePower <= 120:
+		power = 190
+	case basePower <= 130:
+		power = 195
+	default:
+		power = 200
+	}
+
+	return
 }
 
 // supportedMenuMove keeps the example aligned with mechanics implemented by the resolver.

@@ -15,6 +15,18 @@ type Status string
 // VolatileStatus identifies a temporary move effect attached to a combatant.
 type VolatileStatus string
 
+// ZMoveEffect identifies a secondary effect granted when a status move is Z-Powered.
+type ZMoveEffect string
+
+const (
+	ZMoveEffectClearNegativeBoost ZMoveEffect = "clearnegativeboost"
+	ZMoveEffectCriticalBoost      ZMoveEffect = "crit2"
+	ZMoveEffectCurse              ZMoveEffect = "curse"
+	ZMoveEffectHeal               ZMoveEffect = "heal"
+	ZMoveEffectHealReplacement    ZMoveEffect = "healreplacement"
+	ZMoveEffectRedirect           ZMoveEffect = "redirect"
+)
+
 // Weather identifies a battle-wide atmosphere condition.
 type Weather string
 
@@ -71,6 +83,8 @@ type MoveEffects struct {
 	SelfSwitch     bool
 	MultiHit       MultiHitRange
 	Secondaries    []SecondaryEffect
+	ZMoveBoosts    StatStages
+	ZMoveEffect    ZMoveEffect
 }
 
 const (
@@ -99,43 +113,42 @@ const (
 	TerrainPsychic     Terrain = "psychic"
 )
 
-type (
-	// Category classifies a move as physical, special, or status.
-	Category string
+// Category classifies a move as physical, special, or status.
+type Category string
 
-	// Target describes which battle entities a move may target.
-	Target string
+// Target describes which battle entities a move may target.
+type Target string
 
-	// Move contains commonly used battle data and the complete Showdown source record.
-	Move struct {
-		ID            string          `json:"id"`
-		Number        int             `json:"number"`
-		Name          string          `json:"name"`
-		Type          types.Type      `json:"type"`
-		Category      Category        `json:"category"`
-		BasePower     int             `json:"basePower"`
-		Accuracy      int             `json:"accuracy"`
-		AlwaysHits    bool            `json:"alwaysHits,omitempty"`
-		PP            int             `json:"pp"`
-		Priority      int             `json:"priority"`
-		CritRatio     int             `json:"critRatio,omitempty"`
-		Target        Target          `json:"target"`
-		Flags         Flags           `json:"flags"`
-		Effects       MoveEffects     `json:"effects,omitempty"`
-		IsNonstandard string          `json:"isNonstandard,omitempty"`
-		ShowdownData  json.RawMessage `json:"showdownData,omitempty"`
-	}
+// Move contains commonly used battle data and the complete Showdown source record.
+type Move struct {
+	ID               string          `json:"id"`
+	Number           int             `json:"number"`
+	Name             string          `json:"name"`
+	Type             types.Type      `json:"type"`
+	Category         Category        `json:"category"`
+	BasePower        int             `json:"basePower"`
+	Accuracy         int             `json:"accuracy"`
+	AlwaysHits       bool            `json:"alwaysHits,omitempty"`
+	PP               int             `json:"pp"`
+	Priority         int             `json:"priority"`
+	CritRatio        int             `json:"critRatio,omitempty"`
+	Target           Target          `json:"target"`
+	Flags            Flags           `json:"flags"`
+	Effects          MoveEffects     `json:"effects,omitempty"`
+	IsNonstandard    string          `json:"isNonstandard,omitempty"`
+	ShowdownData     json.RawMessage `json:"showdownData,omitempty"`
+	AbilityTypeBoost bool            `json:"-"`
+}
 
-	// Catalog stores moves with indexes for iteration and lookup.
-	Catalog struct {
-		moves  []*Move
-		byID   map[string]*Move
-		byName map[string]*Move
-	}
+// Catalog stores moves with indexes for iteration and lookup.
+type Catalog struct {
+	moves  []*Move
+	byID   map[string]*Move
+	byName map[string]*Move
+}
 
-	// Flags is the bitset of a move's generated interaction properties.
-	Flags uint64
-)
+// Flags is the bitset of a move's generated interaction properties.
+type Flags uint64
 
 // Has reports whether all requested properties are set.
 func (flags Flags) Has(requested Flags) (has bool) {

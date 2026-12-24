@@ -16,30 +16,35 @@ const (
 
 // terminalBattle owns the interactive widgets and one in-memory battle.
 type terminalBattle struct {
-	app                *tview.Application
-	battle             *engine.Battle
-	player             *tview.TextView
-	trainer            *tview.TextView
-	timerView          *tview.TextView
-	eventView          *tview.TextView
-	choices            *tview.List
-	requests           []engine.ActionRequest
-	request            engine.ActionRequest
-	view               engine.PlayerView
-	menuMode           menuMode
-	hideOpponentHealth bool
-	loggedTurn         uint64
-	loggedEventTurn    uint64
-	loggedEventCount   int
-	continuingPivotLog bool
-	loggedEventPrefix  []engine.EventView
-	stopClock          chan struct{}
-	log                []string
+	app                   *tview.Application
+	battle                *engine.Battle
+	player                *tview.TextView
+	trainer               *tview.TextView
+	timerView             *tview.TextView
+	eventView             *tview.TextView
+	choices               *tview.List
+	requests              []engine.ActionRequest
+	request               engine.ActionRequest
+	view                  engine.PlayerView
+	menuMode              menuMode
+	hideOpponentHealth    bool
+	loggedTurn            uint64
+	loggedEventTurn       uint64
+	loggedEventCount      int
+	continuingPivotLog    bool
+	megaEvolutionSelected bool
+	zMoveSelected         bool
+	loggedEventPrefix     []engine.EventView
+	stopClock             chan struct{}
+	log                   []string
 }
 
 // newBattle creates the preset three-on-three singles battle.
 func newBattle() (battle *engine.Battle, err error) {
-	var rules *regulation.Regulation = regulation.Champions()
+	var rules *regulation.Regulation
+	if rules, err = regulation.NewRegulation().SetName("Mechanics Demo Singles").EnableMegaEvolution().EnableZMoves().SetHideOpponentHealth(true).Build(); err != nil {
+		return
+	}
 	battle, err = engine.NewBattle(engine.Config{
 		Regulation: rules,
 		Resolver:   resolver.New(rules),

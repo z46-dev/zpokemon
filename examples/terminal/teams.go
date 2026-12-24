@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/z46-dev/zpokemon/dex/items"
 	"github.com/z46-dev/zpokemon/dex/moves"
 	"github.com/z46-dev/zpokemon/dex/natures"
 	"github.com/z46-dev/zpokemon/dex/species"
@@ -11,15 +12,15 @@ import (
 func playerTeam() (team []engine.PokemonConfig) {
 	team = []engine.PokemonConfig{
 		{
-			Species: species.ByID.Meowscarada, Moves: []*moves.Move{moves.ByID.Leafblade, moves.ByID.Playrough, moves.ByID.Knockoff, moves.ByID.Uturn},
+			Species: species.ByID.Meowscarada, Moves: []*moves.Move{moves.ByID.Leafblade, moves.ByID.Playrough, moves.ByID.Knockoff, moves.ByID.Uturn}, Item: items.ByID.Choiceband,
 			Nature: natures.ByName.Jolly, StatPoints: engine.StatSpread{HP: 2, Attack: 32, Speed: 32}, Level: 50,
 		},
 		{
-			Species: species.ByID.Garchomp, Moves: []*moves.Move{moves.ByID.Dragonclaw, moves.ByID.Poisonjab, moves.ByID.Rockslide, moves.ByID.Swordsdance},
+			Species: species.ByID.Garchomp, Moves: []*moves.Move{moves.ByID.Dragonclaw, moves.ByID.Poisonjab, moves.ByID.Rockslide, moves.ByID.Swordsdance}, Item: items.ByID.Garchompite,
 			Nature: natures.ByName.Jolly, StatPoints: engine.StatSpread{HP: 2, Attack: 32, Speed: 32}, Level: 50,
 		},
 		{
-			Species: species.ByID.Primarina, Moves: []*moves.Move{moves.ByID.Moonblast, moves.ByID.Icebeam, moves.ByID.Psychic, moves.ByID.Energyball},
+			Species: species.ByID.Primarina, Moves: []*moves.Move{moves.ByID.Moonblast, moves.ByID.Icebeam, moves.ByID.Psychic, moves.ByID.Hydropump}, Item: items.ByID.Wateriumz,
 			Nature: natures.ByName.Modest, StatPoints: engine.StatSpread{HP: 32, SpecialAttack: 32, Speed: 2}, Level: 50,
 		},
 	}
@@ -31,15 +32,15 @@ func playerTeam() (team []engine.PokemonConfig) {
 func aiTeam() (team []engine.PokemonConfig) {
 	team = []engine.PokemonConfig{
 		{
-			Species: species.ByID.Glimmora, Moves: []*moves.Move{moves.ByID.Sludgebomb, moves.ByID.Powergem, moves.ByID.Earthpower, moves.ByID.Energyball},
-			Nature: natures.ByName.Timid, StatPoints: engine.StatSpread{HP: 2, SpecialAttack: 32, Speed: 32}, Level: 50,
-		},
-		{
-			Species: species.ByID.Cinderace, Moves: []*moves.Move{moves.ByID.Pyroball, moves.ByID.Uturn, moves.ByID.Quickattack, moves.ByID.Doublekick},
+			Species: species.ByID.Cinderace, Moves: []*moves.Move{moves.ByID.Pyroball, moves.ByID.Uturn, moves.ByID.Quickattack, moves.ByID.Doublekick}, Item: items.ByID.Firiumz,
 			Nature: natures.ByName.Jolly, StatPoints: engine.StatSpread{HP: 2, Attack: 32, Speed: 32}, Level: 50,
 		},
 		{
-			Species: species.ByID.Mimikyu, Moves: []*moves.Move{moves.ByID.Playrough, moves.ByID.Shadowclaw, moves.ByID.Shadowsneak, moves.ByID.Swordsdance},
+			Species: species.ByID.Glimmora, Moves: []*moves.Move{moves.ByID.Sludgebomb, moves.ByID.Powergem, moves.ByID.Earthpower, moves.ByID.Energyball}, Item: items.ByID.Focussash,
+			Nature: natures.ByName.Timid, StatPoints: engine.StatSpread{HP: 2, SpecialAttack: 32, Speed: 32}, Level: 50,
+		},
+		{
+			Species: species.ByID.Mimikyu, Moves: []*moves.Move{moves.ByID.Playrough, moves.ByID.Shadowclaw, moves.ByID.Shadowsneak, moves.ByID.Swordsdance}, Item: items.ByID.Lifeorb,
 			Nature: natures.ByName.Jolly, StatPoints: engine.StatSpread{HP: 2, Attack: 32, Speed: 32}, Level: 50,
 		},
 	}
@@ -65,7 +66,7 @@ func chooseAIAction(request engine.ActionRequest) (action engine.Action) {
 		}
 	}
 
-	action = engine.Action{Kind: engine.ActionUseMove, Move: selected}
+	action = engine.Action{Kind: engine.ActionUseMove, Move: selected, UseZMove: request.CanUseZMove}
 	return
 }
 

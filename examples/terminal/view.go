@@ -146,6 +146,10 @@ func formatEvent(view engine.PlayerView, event engine.EventView) (line string) {
 	}
 
 	switch event.Kind {
+	case engine.EventZMoveUsed:
+		line = fmt.Sprintf("%s called on its Z-Crystal", actorName)
+	case engine.EventMegaEvolved:
+		line = fmt.Sprintf("%s Mega Evolved", actorName)
 	case engine.EventMoveUsed:
 		line = fmt.Sprintf("%s used %s on %s", actorName, event.Move.Name, targetName)
 	case engine.EventMoveMissed:
@@ -168,6 +172,8 @@ func formatEvent(view engine.PlayerView, event engine.EventView) (line string) {
 		line = fmt.Sprintf("%s's stats changed", targetName)
 	case engine.EventMoveBlocked:
 		line = fmt.Sprintf("%s's move was blocked", actorName)
+	case engine.EventMoveReflected:
+		line = fmt.Sprintf("%s's %s was reflected by %s", actorName, event.Move.Name, targetName)
 	case engine.EventHealed:
 		line = fmt.Sprintf("%s restored HP", actorName)
 	case engine.EventPPChanged:
@@ -178,6 +184,10 @@ func formatEvent(view engine.PlayerView, event engine.EventView) (line string) {
 		}
 	case engine.EventItemConsumed:
 		line = fmt.Sprintf("%s consumed %s", actorName, event.Item.Name)
+	case engine.EventItemRemoved:
+		line = fmt.Sprintf("%s knocked away %s", targetName, event.Item.Name)
+	case engine.EventItemRestored:
+		line = fmt.Sprintf("%s restored its %s", actorName, event.Item.Name)
 	case engine.EventFieldChanged:
 		if event.WeatherChanged {
 			if event.Weather == moves.WeatherNone {

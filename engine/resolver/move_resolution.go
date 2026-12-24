@@ -21,13 +21,29 @@ func (resolver *Resolver) resolveMove(state *engine.StateSnapshot, action engine
 		*events = append(*events, eventFor(engine.EventMoveFailed, action, nil, 0))
 		return
 	}
-
 	if actor.Species == nil || action.Action.Move == nil {
 		err = fmt.Errorf("move actor and move are required")
 		return
 	}
 
-	if actor.ChoiceLockedMove != nil && actor.ChoiceLockedMove != action.Action.Move && choiceItemActive(actor) {
+	actor.ActedThisTurn = true
+	if actor.Ability == abilities.ByID.Truant && !abilitySuppressed(actor) {
+		if actor.TruantLoafing {
+			actor.TruantLoafing = false
+			*events = append(*events, eventFor(engine.EventMoveFailed, action, nil, 0))
+			return
+		}
+
+		actor.TruantLoafing = true
+	}
+
+	if action.Action.MegaEvolve {
+		if err = resolver.megaEvolve(state, actor, action.Actor, events); err != nil {
+			return
+		}
+	}
+
+	if actor.ChoiceLockedMove != nil && actor.ChoiceLockedMove != action.Action.Move && choiceLockActive(actor) {
 		*events = append(*events, eventFor(engine.EventMoveFailed, action, nil, 0))
 		return
 	}
@@ -102,7 +118,7 @@ func (resolver *Resolver) resolveMove(state *engine.StateSnapshot, action engine
 		return
 	}
 
-	if actor.ChoiceLockedMove == nil && choiceItemActive(actor) {
+	if actor.ChoiceLockedMove == nil && choiceLockActive(actor) {
 		actor.ChoiceLockedMove = action.Action.Move
 	}
 
@@ -113,6 +129,46 @@ func (resolver *Resolver) resolveMove(state *engine.StateSnapshot, action engine
 
 	if !canAct {
 		return
+	}
+
+	if moveIsDampBlocked(action.Action.Move) && activeAbility(state, abilities.ByID.Damp) {
+		*events = append(*events, eventFor(engine.EventMoveBlocked, action, nil, 0))
+		return
+	}
+
+	if action.Action.Move == moves.ByID.Fling {
+		if actor.Item == nil || actor.Item.FlingPower <= 0 || actor.Item.CannotBeFling || engine.MegaFormFor(actor.Species, actor.Item) != nil {
+			*events = append(*events, eventFor(engine.EventMoveFailed, action, nil, 0))
+			return
+		}
+
+		action.FlingItem = removeHeldItem(actor)
+
+		var flingMove moves.Move = *action.Action.Move
+		flingMove.BasePower = action.FlingItem.FlingPower
+		action.Action.Move = &flingMove
+		*events = append(*events, engine.Event{Kind: engine.EventItemConsumed, Actor: action.Actor, Target: &action.Actor, Item: action.FlingItem})
+	}
+
+	if action.Action.UseZMove {
+		var poweredMove *moves.Move
+		if poweredMove, err = resolver.applyZMove(state, actor, action.Actor, action.Action.Move, events); err != nil {
+			return
+		}
+
+		action.Action.Move = poweredMove
+		if poweredMove.Category == moves.CategoryStatus {
+			resolver.applyZMoveStatus(actor, action, events)
+		}
+	}
+
+	if convertedMove := convertMoveTypeByAbility(actor, action.Action.Move); convertedMove != nil {
+		action.Action.Move = convertedMove
+	}
+
+	if (actor.Ability == abilities.ByID.Protean || actor.Ability == abilities.ByID.Libero) && !abilitySuppressed(actor) && !actor.ProteanUsed {
+		actor.Types = []types.Type{action.Action.Move.Type}
+		actor.ProteanUsed = true
 	}
 
 	if actor.Volatile.UproarTurns > 0 && action.Action.Move == moves.ByID.Struggle {
@@ -197,143 +253,9 @@ func (resolver *Resolver) resolveMove(state *engine.StateSnapshot, action engine
 		return
 	}
 
-	var eventStart int = len(*events)
-
-	for _, target := range targets {
-		var defender *engine.Pokemon
-		if defender, err = activePokemon(state, target); err != nil {
-			return
-		}
-
-		if defender.HP <= 0 {
-			continue
-		}
-
-		if defender.Species == nil {
-			err = fmt.Errorf("target Pokémon has no species")
-			return
-		}
-
-		if state.Field.Terrain.Kind == moves.TerrainPsychic && move.Priority > 0 && target != action.Actor && isGrounded(defender) {
-			*events = append(*events, eventFor(engine.EventMoveBlocked, action, &target, 0))
-			continue
-		}
-
-		if move.Flags.Has(moves.FlagSound) && defender.Ability == abilities.ByID.Soundproof && !abilitySuppressed(defender) {
-			*events = append(*events, eventFor(engine.EventMoveBlocked, action, &target, 0))
-			continue
-		}
-
-		if move.Category == moves.CategoryStatus && actor.Ability == abilities.ByID.Prankster && !abilitySuppressed(actor) && target.SideID != action.Actor.SideID && speciesHasType(defender, types.Dark) {
-			*events = append(*events, eventFor(engine.EventMoveBlocked, action, &target, 0))
-			continue
-		}
-
-		if move.Category == moves.CategoryStatus && target != action.Actor && defender.Volatile.MagicCoat && move.Flags.Has(moves.FlagReflectable) {
-			defender.Volatile.MagicCoat = false
-
-			var reflectedAction engine.PlayerAction = action
-			reflectedAction.PlayerID = target.PlayerID
-			reflectedAction.Actor = target
-			reflectedAction.ActorGender = defender.Gender
-			reflectedAction.Action.Target = &action.Actor
-			if err = resolver.applyStatusMove(state, reflectedAction, action.Actor, events); err != nil {
-				return
-			}
-
-			*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: target, Target: &target, Volatile: moves.VolatileMagiccoat})
-			continue
-		}
-
-		if defender.Protecting && target != action.Actor && move.Flags.Has(moves.FlagProtect) {
-			*events = append(*events, eventFor(engine.EventMoveBlocked, action, &target, 0))
-			if err = resolver.applyProtectionContact(state, actor, defender, action, events); err != nil {
-				return
-			}
-
-			continue
-		}
-
-		if target != action.Actor && !move.AlwaysHits {
-			if hit, hitErr := resolver.moveHits(actor, defender, action.Actor, target, move, events); hitErr != nil {
-				err = hitErr
-				return
-			} else if !hit {
-				*events = append(*events, eventFor(engine.EventMoveMissed, action, &target, 0))
-				continue
-			}
-		}
-
-		if move.Category == moves.CategoryStatus {
-			if err = resolver.applyStatusMove(state, action, target, events); err != nil {
-				return
-			}
-
-			continue
-		}
-
-		if move.Target != moves.TargetNormal && move.Target != moves.TargetAllAdjacentFoes && move.Target != moves.TargetAllAdjacent && move.Target != moves.TargetRandomNormal {
-			err = fmt.Errorf("resolver does not support damaging target mode %q", move.Target)
-			return
-		}
-
-		if err = resolver.applyDamagingMove(state, actor, defender, action, target, events); err != nil {
-			return
-		}
-	}
-
-	if move == moves.ByID.Spitup {
-		actor.Volatile.Stockpile = 0
-	}
-
-	if move == moves.ByID.Uturn && moveUsedSince(*events, eventStart, action.Actor, move) && canPivot(*state, action.Actor) {
-		pivot = true
+	if pivot, err = resolver.resolveMoveTargets(state, actor, action, targets, move, events); err != nil || pivot {
 		return
 	}
 
-	if move.Type == types.Electric && move.Category != moves.CategoryStatus {
-		actor.Charged = false
-	}
-
-	return
-}
-
-// choiceItemActive checks whether an unsuppressed Choice item currently locks moves.
-func choiceItemActive(pokemon *engine.Pokemon) (active bool) {
-	active = pokemon != nil && pokemon.Volatile.EmbargoTurns == 0 && (pokemon.Item == items.ByID.Choiceband || pokemon.Item == items.ByID.Choicespecs || pokemon.Item == items.ByID.Choicescarf)
-	return
-}
-
-// moveHits rolls accuracy after applying attacker accuracy and defender evasion stages.
-func (resolver *Resolver) moveHits(attacker, defender *engine.Pokemon, actor, target engine.PokemonTarget, move *moves.Move, events *[]engine.Event) (hit bool, err error) {
-	if move.Accuracy < 1 || move.Accuracy > 100 {
-		err = fmt.Errorf("move %q has unsupported accuracy %d", move.Name, move.Accuracy)
-		return
-	}
-
-	if defender.TelekinesisTurns > 0 {
-		hit = true
-		return
-	}
-
-	if (attacker.Ability == abilities.ByID.Noguard && !abilitySuppressed(attacker)) || (defender.Ability == abilities.ByID.Noguard && !abilitySuppressed(defender)) {
-		hit = true
-		return
-	}
-
-	var accuracyRoll int
-	if accuracyRoll, err = resolver.randomIntn(100); err != nil {
-		return
-	}
-
-	var accuracy int = modifiedAccuracy(move.Accuracy, *attacker, *defender)
-	if attacker.Item == items.ByID.Micleberry && attacker.HP*4 <= attacker.MaxHP && !itemSuppressed(attacker) {
-		accuracy = min(100, accuracy*6/5)
-		var consumed *items.Item = attacker.Item
-		attacker.Item = nil
-		*events = append(*events, engine.Event{Kind: engine.EventItemConsumed, Actor: actor, Target: &actor, Item: consumed})
-	}
-
-	hit = accuracyRoll < accuracy
 	return
 }

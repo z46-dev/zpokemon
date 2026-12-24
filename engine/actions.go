@@ -9,6 +9,17 @@ func (battle *Battle) requestsSnapshot() (requests []ActionRequest) {
 
 	if battle.phase == PhaseAwaitingActions || battle.phase == PhaseAwaitingReplacements || battle.phase == PhaseAwaitingPivot {
 		requests = cloneRequests(battle.requests)
+		for index := range requests {
+			for playerIndex := range battle.state.Players {
+				var player *Player = &battle.state.Players[playerIndex]
+				if player.ID == requests[index].Actor.PlayerID && requests[index].Actor.TeamIndex >= 0 && requests[index].Actor.TeamIndex < len(player.Team) {
+					var pokemon Pokemon = player.Team[requests[index].Actor.TeamIndex]
+					requests[index].CanMegaEvolve = battle.regulation.MegaEvolutionEnabled() && canMegaEvolve(battle.state, requests[index].Actor, pokemon)
+					requests[index].CanUseZMove = battle.regulation.ZMovesEnabled() && canUseAnyZMove(battle.state, requests[index].Actor, pokemon, requests[index].Moves)
+					break
+				}
+			}
+		}
 	}
 
 	return
@@ -46,6 +57,7 @@ func (battle *Battle) SubmitAction(response ActionResponse) (allReady bool, err 
 		err = fmt.Errorf("action response does not match a current request")
 		return
 	}
+
 	if battle.phase == PhaseAwaitingPivot && response.Action.Kind != ActionSwitch {
 		err = fmt.Errorf("a pivoting PokÃ©mon must choose a replacement")
 		return
@@ -75,8 +87,7 @@ func (battle *Battle) SubmitAction(response ActionResponse) (allReady bool, err 
 		RequestID: response.RequestID, PlayerID: response.PlayerID, Actor: request.Actor, Action: cloneAction(response.Action),
 	})
 
-	allReady = len(battle.actions) == len(battle.requests)
-	if allReady {
+	if allReady = len(battle.actions) == len(battle.requests); allReady {
 		battle.phase = PhaseResolving
 	}
 
@@ -111,6 +122,21 @@ func (battle *Battle) validateAction(actor PokemonTarget, action Action) (err er
 
 	switch action.Kind {
 	case ActionUseMove:
+		if action.MegaEvolve && !battle.regulation.MegaEvolutionEnabled() {
+			err = fmt.Errorf("Mega Evolution is disabled by regulation")
+			return
+		}
+
+		if action.MegaEvolve && !canMegaEvolve(battle.state, actor, *active) {
+			err = fmt.Errorf("acting Pokémon cannot Mega Evolve")
+			return
+		}
+
+		if action.UseZMove && (!battle.regulation.ZMovesEnabled() || !CanUseZMove(battle.state, actor, *active, action.Move)) {
+			err = fmt.Errorf("acting Pokémon cannot use that Z-Move")
+			return
+		}
+
 		if action.Move == nil {
 			err = fmt.Errorf("move action requires a move")
 			return

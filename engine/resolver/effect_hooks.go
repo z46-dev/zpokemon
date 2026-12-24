@@ -42,6 +42,7 @@ type effectContext struct {
 	attackMultiplier    float64
 	defenseMultiplier   float64
 	basePowerMultiplier float64
+	damageMultiplier    float64
 	attacking           bool
 	effectiveness       float64
 }
@@ -74,21 +75,59 @@ func dispatchEffects(phase effectPhase, context *effectContext) {
 	if phase == effectDamageFinal && context.pokemon.Ability != nil && !abilitySuppressed(context.pokemon) {
 		applyFinalDamageAbility(context)
 	}
-	if phase == effectDamageModifier && context.attacking && context.move != nil && context.move.Type == types.Steel {
+
+	if phase == effectDamageFinal && !context.attacking && sideHasAllyAbility(context.state, context.target, abilities.ByID.Friendguard) {
+		context.damageMultiplier *= 0.75
+	}
+
+	if phase == effectDamageModifier && (effectiveWeather(context.state) == moves.WeatherSun || effectiveWeather(context.state) == moves.WeatherHarshSun) && sideHasAbility(context.state, context.target.SideID, abilities.ByID.Flowergift) {
+		if context.attacking && context.move != nil && context.move.Category == moves.CategoryPhysical {
+			context.attackMultiplier *= 1.5
+		} else if !context.attacking && context.move != nil && context.move.Category == moves.CategorySpecial {
+			context.defenseMultiplier *= 1.5
+		}
+	}
+
+	if phase == effectDamageModifier && context.attacking && context.move != nil {
+		var allyBoosted bool
 		for _, player := range context.state.Players {
 			if player.SideID != context.target.SideID {
 				continue
 			}
 
 			for _, teamIndex := range player.ActiveIndices {
-				if teamIndex == context.target.TeamIndex {
+				if player.ID == context.target.PlayerID && teamIndex == context.target.TeamIndex {
 					continue
 				}
+
 				var ally *engine.Pokemon = &player.Team[teamIndex]
-				if ally.Ability == abilities.ByID.Steelyspirit && !abilitySuppressed(ally) {
-					context.basePowerMultiplier *= 1.5
+				if abilitySuppressed(ally) {
+					continue
+				}
+
+				switch ally.Ability {
+				case abilities.ByID.Steelyspirit:
+					if context.move.Type == types.Steel {
+						context.basePowerMultiplier *= 1.5
+						allyBoosted = true
+					}
+				case abilities.ByID.Battery:
+					if context.move.Category == moves.CategorySpecial {
+						context.basePowerMultiplier *= 1.3
+						allyBoosted = true
+					}
+				case abilities.ByID.Powerspot:
+					context.basePowerMultiplier *= 1.3
+					allyBoosted = true
+				}
+
+				if allyBoosted {
 					break
 				}
+			}
+
+			if allyBoosted {
+				break
 			}
 		}
 	}
@@ -115,7 +154,7 @@ func abilitySuppressed(pokemon *engine.Pokemon) (suppressed bool) {
 
 // itemSuppressed reports whether Embargo prevents the held item's effect.
 func itemSuppressed(pokemon *engine.Pokemon) (suppressed bool) {
-	suppressed = pokemon == nil || pokemon.Volatile.EmbargoTurns > 0
+	suppressed = pokemon == nil || pokemon.Volatile.EmbargoTurns > 0 || (pokemon.Ability == abilities.ByID.Klutz && !abilitySuppressed(pokemon))
 	return
 }
 
@@ -136,7 +175,56 @@ func applyIntimidate(context *effectContext) {
 			if applied.Attack != 0 {
 				*context.events = append(*context.events, engine.Event{Kind: engine.EventStatStagesChanged, Actor: context.target, Target: &target, Stages: applied})
 			}
+
+			applyStatDropReaction(&player.Team[teamIndex], context.pokemon, target, context.target, nil, applied, context.events)
 		}
+	}
+}
+
+// applyDownload boosts the offense that targets' combined defenses leave weaker.
+func applyDownload(context *effectContext) {
+	var defense, specialDefense int64
+	for playerIndex := range context.state.Players {
+		var player *engine.Player = &context.state.Players[playerIndex]
+		if player.SideID == context.target.SideID {
+			continue
+		}
+
+		for _, teamIndex := range player.ActiveIndices {
+			var target *engine.Pokemon = &player.Team[teamIndex]
+			if target.HP <= 0 {
+				continue
+			}
+
+			defense += int64(modifiedStat(target.Stats.Defense, target.Stages.Defense))
+			specialDefense += int64(modifiedStat(target.Stats.SpecialDefense, target.Stages.SpecialDefense))
+		}
+	}
+
+	var boost moves.StatStages
+	if defense < specialDefense {
+		boost.Attack = 1
+	} else {
+		boost.SpecialAttack = 1
+	}
+
+	applyEntryBoost(context, boost)
+}
+
+// applyIntrepidSword raises Attack when the Pokémon enters battle.
+func applyIntrepidSword(context *effectContext) {
+	applyEntryBoost(context, moves.StatStages{Attack: 1})
+}
+
+// applyDauntlessShield raises Defense when the Pokémon enters battle.
+func applyDauntlessShield(context *effectContext) {
+	applyEntryBoost(context, moves.StatStages{Defense: 1})
+}
+
+// applyEntryBoost applies an entry stat change and records the resolved stage delta.
+func applyEntryBoost(context *effectContext, boost moves.StatStages) {
+	if applied := applyStatStages(context.pokemon, boost); applied != (moves.StatStages{}) {
+		*context.events = append(*context.events, engine.Event{Kind: engine.EventStatStagesChanged, Actor: context.target, Target: &context.target, Stages: applied})
 	}
 }
 
@@ -165,8 +253,7 @@ func applyPressure(context *effectContext) {
 func applyLeppaBerry(context *effectContext) {
 	context.restored = context.pokemon.RestorePP(context.move, 10)
 	if context.restored > 0 {
-		context.itemUsed = context.pokemon.Item
-		context.pokemon.Item = nil
+		context.itemUsed = eatHeldBerry(context.pokemon)
 	}
 }
 
@@ -174,96 +261,6 @@ func applyLeppaBerry(context *effectContext) {
 func applyMysteryBerry(context *effectContext) {
 	context.restored = context.pokemon.RestorePP(context.move, 5)
 	if context.restored > 0 {
-		context.itemUsed = context.pokemon.Item
-		context.pokemon.Item = nil
+		context.itemUsed = eatHeldBerry(context.pokemon)
 	}
-}
-
-// applyStatusImmunity blocks the major status matched by a defensive ability.
-func applyStatusImmunity(context *effectContext) {
-	switch context.pokemon.Ability {
-	case abilities.ByID.Limber:
-		context.immune = context.status == moves.StatusParalysis
-	case abilities.ByID.Insomnia, abilities.ByID.Vitalspirit:
-		context.immune = context.status == moves.StatusSleep
-	case abilities.ByID.Immunity:
-		context.immune = context.status == moves.StatusPoison || context.status == moves.StatusToxic
-	case abilities.ByID.Waterveil:
-		context.immune = context.status == moves.StatusBurn
-	case abilities.ByID.Magmaarmor:
-		context.immune = context.status == moves.StatusFreeze
-	case abilities.ByID.Pastelveil:
-		context.immune = context.status == moves.StatusPoison || context.status == moves.StatusToxic
-	case abilities.ByID.Leafguard:
-		context.immune = (context.status != "") && (context.state.Field.Weather.Kind == moves.WeatherSun || context.state.Field.Weather.Kind == moves.WeatherHarshSun)
-	case abilities.ByID.Sweetveil:
-		context.immune = context.status == moves.StatusSleep
-	}
-}
-
-// applyConfusionImmunity blocks confusion for a holder with Own Tempo.
-func applyConfusionImmunity(context *effectContext) {
-	context.immune = context.volatile == moves.VolatileConfusion
-}
-
-// applyStatusBerry cures the major status assigned to its matching held berry.
-func applyStatusBerry(context *effectContext) {
-	if context.status == "" || !statusBerryMatches(context.pokemon.Item, context.status) {
-		return
-	}
-
-	var consumed *items.Item = context.pokemon.Item
-	context.pokemon.Status = ""
-	context.pokemon.SleepTurns = 0
-	context.pokemon.ToxicTurns = 0
-	context.pokemon.Item = nil
-	*context.events = append(*context.events,
-		engine.Event{Kind: engine.EventStatusChanged, Actor: context.target, Target: &context.target},
-		engine.Event{Kind: engine.EventItemConsumed, Actor: context.target, Target: &context.target, Item: consumed},
-	)
-}
-
-// statusBerryMatches reports whether a status berry cures the applied condition.
-func statusBerryMatches(item *items.Item, status moves.Status) (matches bool) {
-	switch item {
-	case items.ByID.Cheriberry:
-		matches = status == moves.StatusParalysis
-	case items.ByID.Chestoberry:
-		matches = status == moves.StatusSleep
-	case items.ByID.Pechaberry:
-		matches = status == moves.StatusPoison || status == moves.StatusToxic
-	case items.ByID.Rawstberry:
-		matches = status == moves.StatusBurn
-	case items.ByID.Aspearberry:
-		matches = status == moves.StatusFreeze
-	case items.ByID.Lumberry:
-		matches = status != ""
-	}
-
-	return
-}
-
-// applyConfusionBerry cures confusion and consumes Lum or Persim Berry.
-func applyConfusionBerry(context *effectContext) {
-	if context.volatile != moves.VolatileConfusion || context.pokemon.ConfusionTurns == 0 {
-		return
-	}
-
-	var consumed *items.Item = context.pokemon.Item
-	context.pokemon.ConfusionTurns = 0
-	context.pokemon.Item = nil
-	*context.events = append(*context.events,
-		engine.Event{Kind: engine.EventVolatileChanged, Actor: context.target, Target: &context.target, Volatile: moves.VolatileConfusion},
-		engine.Event{Kind: engine.EventItemConsumed, Actor: context.target, Target: &context.target, Item: consumed},
-	)
-}
-
-// applyWeatherSetter runs a weather-setting ability when its holder enters battle.
-func applyWeatherSetter(context *effectContext) {
-	applyWeatherAbility(context.state, context.pokemon, context.target, context.events)
-}
-
-// applyTerrainSetter runs a terrain-setting ability when its holder enters battle.
-func applyTerrainSetter(context *effectContext) {
-	applyTerrainAbility(context.state, context.pokemon, context.target, context.events)
 }

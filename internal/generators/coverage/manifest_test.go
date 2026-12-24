@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -73,12 +74,27 @@ func TestCoverageManifestsMatchDexCatalogs(t *testing.T) {
 				continue
 			}
 
+			if !assert.Len(t, row, len(rows[0]), fmt.Sprintf("coverage columns for %s", row[0])) {
+				continue
+			}
+
 			if _, exists := manifestIDs[row[0]]; !assert.False(t, exists, fmt.Sprintf("duplicate ID %q in %s", row[0], source.ManifestPath)) {
 				continue
 			}
 
 			manifestIDs[row[0]] = struct{}{}
 			assert.Contains(t, catalog, row[0], source.ManifestPath)
+			assert.Contains(t, []string{"Implemented", "Partial", "Data only"}, row[5], fmt.Sprintf("runtime status for %s", row[0]))
+			if row[5] != "Data only" {
+				assert.NotEmpty(t, row[6], fmt.Sprintf("handler for %s", row[0]))
+				assert.NotEmpty(t, row[7], fmt.Sprintf("focused test reference for %s", row[0]))
+				for _, reference := range append(strings.Split(row[6], ";"), strings.Split(row[7], ";")...) {
+					if reference != "" {
+						_, err = os.Stat(filepath.Join("..", "..", "..", filepath.FromSlash(reference)))
+						assert.NoError(t, err, fmt.Sprintf("coverage reference for %s: %s", row[0], reference))
+					}
+				}
+			}
 		}
 
 		assert.Len(t, manifestIDs, len(catalog), source.ManifestPath)

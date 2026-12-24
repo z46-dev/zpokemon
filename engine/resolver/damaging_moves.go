@@ -4,6 +4,7 @@ import (
 	"github.com/z46-dev/zpokemon/dex/abilities"
 	"github.com/z46-dev/zpokemon/dex/items"
 	"github.com/z46-dev/zpokemon/dex/moves"
+	"github.com/z46-dev/zpokemon/dex/types"
 	"github.com/z46-dev/zpokemon/engine"
 )
 
@@ -14,7 +15,7 @@ func (resolver *Resolver) applyDamagingMove(state *engine.StateSnapshot, actor, 
 		hitCount int
 	)
 
-	if hitCount, err = resolver.hitCount(move.Effects.MultiHit); err != nil {
+	if hitCount, err = resolver.hitCount(move.Effects.MultiHit, actor); err != nil {
 		return
 	}
 
@@ -24,6 +25,7 @@ func (resolver *Resolver) applyDamagingMove(state *engine.StateSnapshot, actor, 
 		hitsLanded     int
 		wasCritical    bool
 		superEffective bool
+		initialHP      int = defender.HP
 	)
 
 	for hit := 0; hit < hitCount && defender.HP > 0; hit++ {
@@ -48,7 +50,7 @@ func (resolver *Resolver) applyDamagingMove(state *engine.StateSnapshot, actor, 
 		}
 
 		hitsLanded++
-		if defender.SubstituteHP > 0 && !move.Flags.Has(moves.FlagBypassSub) {
+		if defender.SubstituteHP > 0 && !moveBypassesSubstitute(actor, move) {
 			var lost int = min(damage, defender.SubstituteHP)
 			defender.SubstituteHP -= lost
 			totalDamage += lost
@@ -68,8 +70,7 @@ func (resolver *Resolver) applyDamagingMove(state *engine.StateSnapshot, actor, 
 			if sturdy || focusSash {
 				damage = defender.HP - 1
 				if focusSash {
-					var consumed *items.Item = defender.Item
-					defender.Item = nil
+					var consumed *items.Item = removeHeldItem(defender)
 					*events = append(*events, engine.Event{Kind: engine.EventItemConsumed, Actor: target, Target: &target, Item: consumed})
 				}
 			}
@@ -83,9 +84,14 @@ func (resolver *Resolver) applyDamagingMove(state *engine.StateSnapshot, actor, 
 		defender.HP -= lost
 		totalDamage += lost
 		hpDamage += lost
+		if lost > 0 && defender.Ability == abilities.ByID.Colorchange && !abilitySuppressed(defender) && move != moves.ByID.Struggle && !speciesHasType(defender, move.Type) {
+			defender.Types = []types.Type{move.Type}
+		}
 
 		var itemContext effectContext = effectContext{state: state, pokemon: defender, target: target, events: events}
-		applyThresholdBerry(&itemContext)
+		if err = resolver.applyThresholdBerry(&itemContext); err != nil {
+			return
+		}
 	}
 
 	if hitsLanded == 0 {
@@ -103,7 +109,10 @@ func (resolver *Resolver) applyDamagingMove(state *engine.StateSnapshot, actor, 
 		Critical: wasCritical,
 	})
 
-	applyPostHitItem(defender, target, move, hpDamage, superEffective, events)
+	applyPostHitItem(state, defender, target, move, hpDamage, superEffective, events)
+	if err = resolver.applyDamagingHitAbilities(state, defender, action, target, events); err != nil {
+		return
+	}
 
 	if move.Effects.PPDrain > 0 && defender.LastMove != nil {
 		if err = drainMovePP(defender, target, action.Actor, defender.LastMove, move.Effects.PPDrain, events); err != nil {
@@ -111,7 +120,7 @@ func (resolver *Resolver) applyDamagingMove(state *engine.StateSnapshot, actor, 
 		}
 	}
 
-	if totalDamage > 0 && move.Flags.Has(moves.FlagContact) && defender.Item == items.ByID.Rockyhelmet && !itemSuppressed(defender) {
+	if totalDamage > 0 && moveMakesContact(actor, move) && !contactEffectsSuppressed(actor) && defender.Item == items.ByID.Rockyhelmet && !itemSuppressed(defender) {
 		var recoil int = min(max(1, actor.MaxHP/6), actor.HP)
 		actor.HP -= recoil
 		*events = append(*events, engine.Event{Kind: engine.EventRecoilDamage, Actor: target, Move: move, Target: &action.Actor, Amount: recoil})
@@ -120,12 +129,21 @@ func (resolver *Resolver) applyDamagingMove(state *engine.StateSnapshot, actor, 
 		}
 	}
 
+	if totalDamage > 0 && defender.HP > 0 && moveMakesContact(actor, move) && !contactEffectsSuppressed(actor) {
+		if err = resolver.applyContactAbility(state, actor, defender, action, target, events); err != nil {
+			return
+		}
+	}
+
+	if hpDamage > 0 {
+		applyKnockOff(actor, defender, action, target, events)
+	}
+
 	if totalDamage > 0 && !itemSuppressed(defender) && ((move.Category == moves.CategoryPhysical && defender.Item == items.ByID.Jabocaberry) || (move.Category == moves.CategorySpecial && defender.Item == items.ByID.Rowapberry)) {
 		var recoil int = min(max(1, actor.MaxHP/8), actor.HP)
 		actor.HP -= recoil
 
-		var consumed *items.Item = defender.Item
-		defender.Item = nil
+		var consumed *items.Item = removeHeldItem(defender)
 		*events = append(*events, engine.Event{Kind: engine.EventRecoilDamage, Actor: target, Move: move, Target: &action.Actor, Amount: recoil})
 		*events = append(*events, engine.Event{Kind: engine.EventItemConsumed, Actor: target, Target: &target, Item: consumed})
 		if actor.HP == 0 {
@@ -134,7 +152,7 @@ func (resolver *Resolver) applyDamagingMove(state *engine.StateSnapshot, actor, 
 	}
 
 	if hpDamage > 0 {
-		resolver.applyDrainAndRecoil(actor, action, hpDamage, events)
+		resolver.applyDrainAndRecoil(actor, defender, action, hpDamage, events)
 	}
 
 	if hpDamage > 0 && actor.Item == items.ByID.Shellbell && !itemSuppressed(actor) {
@@ -143,7 +161,7 @@ func (resolver *Resolver) applyDamagingMove(state *engine.StateSnapshot, actor, 
 		}
 	}
 
-	if totalDamage > 0 && actor.Item == items.ByID.Lifeorb {
+	if totalDamage > 0 && actor.Item == items.ByID.Lifeorb && (actor.Ability != abilities.ByID.Magicguard || abilitySuppressed(actor)) {
 		var recoil int = min(max(1, actor.MaxHP/10), actor.HP)
 		actor.HP -= recoil
 		*events = append(*events, engine.Event{Kind: engine.EventRecoilDamage, Actor: action.Actor, Move: move, Target: &action.Actor, Amount: recoil})
@@ -163,6 +181,16 @@ func (resolver *Resolver) applyDamagingMove(state *engine.StateSnapshot, actor, 
 
 	if defender.HP == 0 {
 		*events = append(*events, eventFor(engine.EventPokemonFainted, action, &target, 0))
+		applyKnockoutAbility(actor, action.Actor, move, events)
+		if totalDamage > 0 && moveMakesContact(actor, move) && !contactEffectsSuppressed(actor) && defender.Ability == abilities.ByID.Aftermath && !abilitySuppressed(defender) && actor.HP > 0 {
+			var damage int = min(max(1, actor.MaxHP/4), actor.HP)
+			actor.HP -= damage
+			*events = append(*events, engine.Event{Kind: engine.EventRecoilDamage, Actor: target, Move: move, Target: &action.Actor, Amount: damage})
+			if actor.HP == 0 {
+				*events = append(*events, engine.Event{Kind: engine.EventPokemonFainted, Actor: action.Actor, Target: &action.Actor})
+			}
+		}
+
 		if defender.Volatile.DestinyBond && actor.HP > 0 {
 			actor.HP = 0
 			*events = append(*events, engine.Event{Kind: engine.EventPokemonFainted, Actor: target, Target: &action.Actor})
@@ -178,6 +206,16 @@ func (resolver *Resolver) applyDamagingMove(state *engine.StateSnapshot, actor, 
 		}
 	}
 
+	if defender.HP > 0 && wasCritical && defender.Ability == abilities.ByID.Angerpoint && !abilitySuppressed(defender) {
+		if applied := applyStatStages(defender, moves.StatStages{Attack: max(0, 6-defender.Stages.Attack)}); applied.Attack != 0 {
+			*events = append(*events, engine.Event{Kind: engine.EventStatStagesChanged, Actor: target, Move: move, Target: &target, Stages: applied})
+		}
+	}
+
+	if hpDamage > 0 && defender.HP > 0 {
+		applyDamageTriggeredAbility(defender, actor, move, initialHP, action.Actor, target, events)
+	}
+
 	if hpDamage > 0 && defender.HP > 0 && defender.Volatile.Rage {
 		if applied := applyStatStages(defender, moves.StatStages{Attack: 1}); applied != (moves.StatStages{}) {
 			*events = append(*events, engine.Event{Kind: engine.EventStatStagesChanged, Actor: action.Actor, Move: move, Target: &target, Stages: applied})
@@ -189,66 +227,4 @@ func (resolver *Resolver) applyDamagingMove(state *engine.StateSnapshot, actor, 
 	}
 
 	return
-}
-
-// hitCount rolls a generated multi-hit move's hit count.
-func (resolver *Resolver) hitCount(hitRange moves.MultiHitRange) (count int, err error) {
-	if hitRange.Minimum == 0 {
-		count = 1
-		return
-	}
-
-	if hitRange.Minimum == hitRange.Maximum {
-		count = hitRange.Minimum
-		return
-	}
-
-	if hitRange.Minimum == 2 && hitRange.Maximum == 5 {
-		var roll int
-		if roll, err = resolver.randomIntn(20); err != nil {
-			return
-		}
-
-		switch {
-		case roll < 7:
-			count = 2
-		case roll < 14:
-			count = 3
-		case roll < 17:
-			count = 4
-		default:
-			count = 5
-		}
-
-		return
-	}
-
-	if count, err = resolver.randomIntn(hitRange.Maximum - hitRange.Minimum + 1); err == nil {
-		count += hitRange.Minimum
-	}
-
-	return
-}
-
-// applyDrainAndRecoil restores the attacker or removes HP using actual damage to the target.
-func (resolver *Resolver) applyDrainAndRecoil(actor *engine.Pokemon, action engine.PlayerAction, hpDamage int, events *[]engine.Event) {
-	var move *moves.Move = action.Action.Move
-	if move.Effects.Drain != (moves.EffectRatio{}) {
-		var healed int
-		if healed = healPokemon(actor, moves.EffectRatio{Numerator: hpDamage * move.Effects.Drain.Numerator, Denominator: move.Effects.Drain.Denominator * actor.MaxHP}); healed > 0 {
-			*events = append(*events, engine.Event{Kind: engine.EventHealed, Actor: action.Actor, Move: move, Target: &action.Actor})
-		}
-	}
-
-	if move.Effects.Recoil != (moves.EffectRatio{}) {
-		var recoil int = max(1, hpDamage*move.Effects.Recoil.Numerator/move.Effects.Recoil.Denominator)
-		if recoil > actor.HP {
-			recoil = actor.HP
-		}
-
-		actor.HP -= recoil
-		if actor.HP == 0 {
-			*events = append(*events, engine.Event{Kind: engine.EventPokemonFainted, Actor: action.Actor, Target: &action.Actor})
-		}
-	}
 }

@@ -76,7 +76,7 @@ func (resolver *Resolver) applyStatusMove(state *engine.StateSnapshot, action en
 		return
 	}
 
-	if defender.SubstituteHP > 0 && target != action.Actor && !move.Flags.Has(moves.FlagBypassSub) {
+	if defender.SubstituteHP > 0 && target != action.Actor && !moveBypassesSubstitute(actor, move) {
 		*events = append(*events, eventFor(engine.EventMoveBlocked, action, &target, 0))
 		return
 	}
@@ -87,10 +87,18 @@ func (resolver *Resolver) applyStatusMove(state *engine.StateSnapshot, action en
 		statusErr        error
 	)
 
-	if appliedStats = applyStatStages(defender, move.Effects.Boosts); appliedStats != (moves.StatStages{}) {
+	var blocked bool
+	if appliedStats, blocked = applyTargetStatStages(state, target, defender, actor, move.Effects.Boosts); appliedStats != (moves.StatStages{}) {
 		changed = true
 		*events = append(*events, engine.Event{Kind: engine.EventStatStagesChanged, Actor: action.Actor, Move: move, Target: &target, Stages: appliedStats})
 	}
+
+	if blocked {
+		changed = true
+		*events = append(*events, eventFor(engine.EventMoveBlocked, action, &target, 0))
+	}
+
+	applyStatDropReaction(defender, actor, target, action.Actor, move, appliedStats, events)
 
 	if applied, statusErr = resolver.applyMajorStatus(state, defender, target, move.Effects.Status, move.Type, action, events); statusErr != nil {
 		err = statusErr

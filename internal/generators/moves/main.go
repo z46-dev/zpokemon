@@ -47,6 +47,7 @@ type (
 		Self           effectData      `json:"self"`
 		Secondary      effectData      `json:"secondary"`
 		Secondaries    []effectData    `json:"secondaries"`
+		ZMove          zMoveData       `json:"zMove"`
 	}
 
 	effectData struct {
@@ -72,6 +73,11 @@ type ppEffectData struct {
 	BasePowerByPP []int `json:"basePowerByPP"`
 	RestoreAll    bool  `json:"restoreAll"`
 	SelfFaint     bool  `json:"selfFaint"`
+}
+
+type zMoveData struct {
+	Boost  map[string]int `json:"boost"`
+	Effect string         `json:"effect"`
 }
 
 // Generates move records and constants from the full Showdown move table.

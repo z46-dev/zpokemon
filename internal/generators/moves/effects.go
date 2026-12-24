@@ -11,6 +11,18 @@ import (
 
 // decodeEffects converts source move effects into typed generated fields.
 func decodeEffects(data moveData) (effects dexmoves.MoveEffects, err error) {
+	if effects.ZMoveBoosts, err = decodeStages(data.ZMove.Boost); err != nil {
+		return
+	}
+
+	switch data.ZMove.Effect {
+	case "", "clearnegativeboost", "crit2", "curse", "heal", "healreplacement", "redirect":
+		effects.ZMoveEffect = dexmoves.ZMoveEffect(data.ZMove.Effect)
+	default:
+		err = fmt.Errorf("unsupported Z-Move effect %q", data.ZMove.Effect)
+		return
+	}
+
 	if effects.Boosts, err = decodeStages(data.Boosts); err != nil {
 		return
 	}
@@ -179,6 +191,14 @@ func effectsExpression(effects dexmoves.MoveEffects) (expression string) {
 
 	if effects.Boosts != (dexmoves.StatStages{}) {
 		fields = append(fields, "Boosts: "+stagesExpression(effects.Boosts))
+	}
+
+	if effects.ZMoveBoosts != (dexmoves.StatStages{}) {
+		fields = append(fields, "ZMoveBoosts: "+stagesExpression(effects.ZMoveBoosts))
+	}
+
+	if effects.ZMoveEffect != "" {
+		fields = append(fields, fmt.Sprintf("ZMoveEffect: ZMoveEffect(%q)", effects.ZMoveEffect))
 	}
 
 	if effects.SelfBoosts != (dexmoves.StatStages{}) {

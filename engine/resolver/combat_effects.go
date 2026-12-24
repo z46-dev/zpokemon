@@ -14,8 +14,20 @@ func applyDamageAbility(context *effectContext) {
 	context.basePowerMultiplier = 1
 
 	switch context.pokemon.Ability {
+	case abilities.ByID.Aerilate, abilities.ByID.Pixilate, abilities.ByID.Refrigerate, abilities.ByID.Galvanize, abilities.ByID.Normalize:
+		if context.move.AbilityTypeBoost {
+			context.basePowerMultiplier = 1.2
+		}
 	case abilities.ByID.Hugepower, abilities.ByID.Purepower:
 		context.attackMultiplier = 2
+	case abilities.ByID.Gorillatactics:
+		if context.move.Category == moves.CategoryPhysical {
+			context.attackMultiplier = 1.5
+		}
+	case abilities.ByID.Slowstart:
+		if context.attacking && context.move.Category == moves.CategoryPhysical && context.pokemon.SlowStartTurns > 0 {
+			context.attackMultiplier = 0.5
+		}
 	case abilities.ByID.Guts:
 		if context.pokemon.Status != "" {
 			context.attackMultiplier = 3.0 / 2.0
@@ -56,12 +68,16 @@ func applyDamageAbility(context *effectContext) {
 		if context.move.BasePower > 0 && context.move.BasePower <= 60 {
 			context.basePowerMultiplier = 1.5
 		}
+	case abilities.ByID.Sheerforce:
+		if len(context.move.Effects.Secondaries) > 0 {
+			context.basePowerMultiplier = 1.3
+		}
 	case abilities.ByID.Reckless:
 		if context.move.Effects.Recoil.Numerator > 0 || context.move.Effects.StruggleRecoil {
 			context.basePowerMultiplier = 1.2
 		}
 	case abilities.ByID.Toughclaws:
-		if context.move.Flags.Has(moves.FlagContact) {
+		if contextMoveMakesContact(context) {
 			context.basePowerMultiplier = 1.3
 		}
 	case abilities.ByID.Punkrock:
@@ -111,11 +127,11 @@ func applyDamageAbility(context *effectContext) {
 			context.defenseMultiplier *= 2
 		}
 
-		if context.move.Flags.Has(moves.FlagContact) {
+		if contextMoveMakesContact(context) {
 			context.defenseMultiplier *= 2
 		}
 	case abilities.ByID.Solarpower:
-		if context.state.Field.Weather.Kind == moves.WeatherSun || context.state.Field.Weather.Kind == moves.WeatherHarshSun {
+		if effectiveWeather(context.state) == moves.WeatherSun || effectiveWeather(context.state) == moves.WeatherHarshSun {
 			if context.move.Category == moves.CategorySpecial {
 				context.basePowerMultiplier = 1.5
 			}
@@ -124,12 +140,78 @@ func applyDamageAbility(context *effectContext) {
 		if context.pokemon.FlashFireBoosted && context.move.Type == types.Fire {
 			context.basePowerMultiplier = 1.5
 		}
+	case abilities.ByID.Marvelscale:
+		if !context.attacking && context.pokemon.Status != "" {
+			context.defenseMultiplier = 1.5
+		}
+	case abilities.ByID.Sandforce:
+		if effectiveWeather(context.state) == moves.WeatherSandstorm && (context.move.Type == types.Ground || context.move.Type == types.Rock || context.move.Type == types.Steel) {
+			context.basePowerMultiplier = 1.3
+		}
+	case abilities.ByID.Grasspelt:
+		if !context.attacking && context.state.Field.Terrain.Kind == moves.TerrainGrassy {
+			context.defenseMultiplier = 1.5
+		}
+	case abilities.ByID.Rockypayload:
+		if context.move.Type == types.Rock {
+			context.basePowerMultiplier = 1.5
+		}
+	case abilities.ByID.Sharpness:
+		if context.move.Flags.Has(moves.FlagSlicing) {
+			context.basePowerMultiplier = 1.5
+		}
+	case abilities.ByID.Plus:
+		if context.attacking && sideHasAbility(context.state, context.target.SideID, abilities.ByID.Minus) {
+			context.attackMultiplier = 1.5
+		}
+	case abilities.ByID.Minus:
+		if context.attacking && sideHasAbility(context.state, context.target.SideID, abilities.ByID.Plus) {
+			context.attackMultiplier = 1.5
+		}
+	case abilities.ByID.Supremeoverlord:
+		if context.attacking {
+			context.basePowerMultiplier = supremeOverlordMultiplier(context.state, context.target)
+		}
 	}
+}
+
+// supremeOverlordMultiplier scales damage by the number of fainted teammates.
+func supremeOverlordMultiplier(state *engine.StateSnapshot, target engine.PokemonTarget) (multiplier float64) {
+	multiplier = 1
+	for playerIndex := range state.Players {
+		var player *engine.Player = &state.Players[playerIndex]
+		if player.ID != target.PlayerID {
+			continue
+		}
+
+		var fainted int
+		for teamIndex, pokemon := range player.Team {
+			if teamIndex != target.TeamIndex && pokemon.HP <= 0 {
+				fainted++
+			}
+		}
+
+		multiplier += float64(min(fainted, 5)) / 10
+		return
+	}
+
+	return
 }
 
 // applyFinalDamageAbility applies type-dependent defensive abilities after effectiveness is known.
 func applyFinalDamageAbility(context *effectContext) {
 	if context.attacking {
+		switch context.pokemon.Ability {
+		case abilities.ByID.Tintedlens:
+			if context.effectiveness > 0 && context.effectiveness < 1 {
+				context.effectiveness *= 2
+			}
+		case abilities.ByID.Neuroforce:
+			if context.effectiveness > 1 {
+				context.effectiveness *= 1.25
+			}
+		}
+
 		return
 	}
 
@@ -138,7 +220,7 @@ func applyFinalDamageAbility(context *effectContext) {
 		if context.effectiveness > 1 {
 			context.effectiveness *= 0.75
 		}
-	case abilities.ByID.Multiscale:
+	case abilities.ByID.Multiscale, abilities.ByID.Shadowshield:
 		if context.pokemon.HP == context.pokemon.MaxHP {
 			context.effectiveness *= 0.5
 		}
@@ -176,8 +258,12 @@ func applyTypeAbsorption(context *effectContext) {
 		context.immune = context.move.Type == types.Ground
 	case abilities.ByID.Wellbakedbody:
 		context.immune = context.move.Type == types.Fire
+	case abilities.ByID.Windrider:
+		context.immune = context.move.Flags.Has(moves.FlagWind)
 	case abilities.ByID.Soundproof:
 		context.immune = context.move.Flags.Has(moves.FlagSound)
+	case abilities.ByID.Bulletproof:
+		context.immune = context.move.Flags.Has(moves.FlagBullet)
 	}
 
 	if !context.immune {
@@ -198,6 +284,8 @@ func applyTypeAbsorption(context *effectContext) {
 		stages.Attack = 1
 	case abilities.ByID.Wellbakedbody:
 		stages.Defense = 2
+	case abilities.ByID.Windrider:
+		stages.Attack = 1
 	case abilities.ByID.Flashfire:
 		context.pokemon.FlashFireBoosted = true
 	}
@@ -205,49 +293,4 @@ func applyTypeAbsorption(context *effectContext) {
 	if applied := applyStatStages(context.pokemon, stages); applied != (moves.StatStages{}) {
 		*context.events = append(*context.events, engine.Event{Kind: engine.EventStatStagesChanged, Actor: context.target, Target: &context.target, Stages: applied})
 	}
-}
-
-// applyResidualAbility resolves abilities that heal or cure status at turn end.
-func applyResidualAbility(context *effectContext) {
-	var healed int
-	switch context.pokemon.Ability {
-	case abilities.ByID.Raindish:
-		if context.state.Field.Weather.Kind == moves.WeatherRain {
-			healed = healPokemon(context.pokemon, moves.EffectRatio{Numerator: 1, Denominator: 16})
-		}
-	case abilities.ByID.Icebody:
-		if context.state.Field.Weather.Kind == moves.WeatherHail || context.state.Field.Weather.Kind == moves.WeatherSnow {
-			healed = healPokemon(context.pokemon, moves.EffectRatio{Numerator: 1, Denominator: 16})
-		}
-	case abilities.ByID.Poisonheal:
-		if context.pokemon.Status == moves.StatusPoison || context.pokemon.Status == moves.StatusToxic {
-			healed = healPokemon(context.pokemon, moves.EffectRatio{Numerator: 1, Denominator: 8})
-		}
-	case abilities.ByID.Dryskin:
-		if context.state.Field.Weather.Kind == moves.WeatherRain {
-			healed = healPokemon(context.pokemon, moves.EffectRatio{Numerator: 1, Denominator: 8})
-		} else if context.state.Field.Weather.Kind == moves.WeatherSun || context.state.Field.Weather.Kind == moves.WeatherHarshSun {
-			applyWeatherResidualHit(context.pokemon, context.target, max(1, context.pokemon.MaxHP/8), context.state.Field.Weather.Kind, context.events)
-		}
-	case abilities.ByID.Solarpower:
-		if context.state.Field.Weather.Kind == moves.WeatherSun || context.state.Field.Weather.Kind == moves.WeatherHarshSun {
-			applyWeatherResidualHit(context.pokemon, context.target, max(1, context.pokemon.MaxHP/8), context.state.Field.Weather.Kind, context.events)
-		}
-	}
-
-	if healed > 0 {
-		*context.events = append(*context.events, engine.Event{Kind: engine.EventHealed, Actor: context.target, Target: &context.target})
-	}
-}
-
-// applySpeedBoost raises Speed by one stage after each completed turn.
-func applySpeedBoost(context *effectContext) {
-	if applied := applyStatStages(context.pokemon, moves.StatStages{Speed: 1}); applied.Speed != 0 {
-		*context.events = append(*context.events, engine.Event{Kind: engine.EventStatStagesChanged, Actor: context.target, Target: &context.target, Stages: applied})
-	}
-}
-
-// applyPowderImmunity rejects powder moves against Overcoat holders.
-func applyPowderImmunity(context *effectContext) {
-	context.immune = context.move != nil && context.move.Flags.Has(moves.FlagPowder)
 }

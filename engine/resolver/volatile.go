@@ -3,6 +3,7 @@ package resolver
 import (
 	"fmt"
 
+	"github.com/z46-dev/zpokemon/dex/abilities"
 	"github.com/z46-dev/zpokemon/dex/moves"
 	"github.com/z46-dev/zpokemon/engine"
 )
@@ -12,6 +13,7 @@ func resetTurnConditions(state *engine.StateSnapshot) {
 	for playerIndex := range state.Players {
 		for pokemonIndex := range state.Players[playerIndex].Team {
 			var pokemon *engine.Pokemon = &state.Players[playerIndex].Team[pokemonIndex]
+			pokemon.ActedThisTurn = false
 			if !pokemon.Protecting {
 				pokemon.ProtectStreak = 0
 			}
@@ -59,6 +61,9 @@ func (resolver *Resolver) tickVolatileStatuses(state *engine.StateSnapshot, even
 
 			if err = resolver.tickAdditionalVolatiles(pokemon, target, events); err != nil {
 				return
+			}
+			if pokemon.SlowStartTurns > 0 {
+				pokemon.SlowStartTurns--
 			}
 
 			if pokemon.MagnetRiseTurns > 0 {
@@ -136,6 +141,10 @@ func (resolver *Resolver) canAct(pokemon *engine.Pokemon, action engine.PlayerAc
 		}
 
 		pokemon.SleepTurns--
+		if pokemon.Ability == abilities.ByID.Earlybird && !abilitySuppressed(pokemon) && pokemon.SleepTurns > 0 {
+			pokemon.SleepTurns--
+		}
+
 		canAct = false
 	case moves.StatusFreeze:
 		var thawRoll int

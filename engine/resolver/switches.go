@@ -34,23 +34,28 @@ func applySwitches(state *engine.StateSnapshot, actions []engine.PlayerAction, s
 			return
 		}
 
-		if outgoing.HP > 0 && outgoing.PartialTrapTurns > 0 {
+		if outgoing.HP > 0 && outgoing.PartialTrapTurns > 0 && !shedShellActive(outgoing) {
 			err = fmt.Errorf("acting Pokémon is trapped and cannot switch")
 			return
 		}
 
-		if outgoing.HP > 0 && outgoing.Ingrained {
+		if outgoing.HP > 0 && outgoing.Ingrained && !shedShellActive(outgoing) {
 			err = fmt.Errorf("acting Pokémon is rooted and cannot switch")
 			return
 		}
 
-		if outgoing.HP > 0 && outgoing.Volatile.OctolockSource != (engine.PokemonTarget{}) {
+		if outgoing.HP > 0 && outgoing.Volatile.OctolockSource != (engine.PokemonTarget{}) && !shedShellActive(outgoing) {
 			err = fmt.Errorf("acting PokÃ©mon is trapped by Octolock and cannot switch")
 			return
 		}
 
-		if outgoing.HP > 0 && outgoing.Volatile.NoRetreat {
+		if outgoing.HP > 0 && outgoing.Volatile.NoRetreat && !shedShellActive(outgoing) {
 			err = fmt.Errorf("acting Pokémon used No Retreat and cannot switch")
+			return
+		}
+
+		if outgoing.HP > 0 && !shedShellActive(outgoing) && trappedByAbility(state, action.Actor, outgoing) {
+			err = fmt.Errorf("acting Pokémon is trapped by an opposing ability and cannot switch")
 			return
 		}
 
@@ -87,14 +92,22 @@ func applySwitches(state *engine.StateSnapshot, actions []engine.PlayerAction, s
 
 		var incoming engine.PokemonTarget = engine.PokemonTarget{SideID: player.SideID, PlayerID: player.ID, TeamIndex: action.Action.SwitchTo}
 		outgoing = &player.Team[action.Actor.TeamIndex]
+		if outgoing.HP > 0 && outgoing.Ability == abilities.ByID.Regenerator && !abilitySuppressed(outgoing) && healPokemon(outgoing, moves.EffectRatio{Numerator: 1, Denominator: 3}) > 0 {
+			*events = append(*events, engine.Event{Kind: engine.EventHealed, Actor: action.Actor, Target: &action.Actor})
+		}
 
-		var lunarDancePending bool = outgoing.HP == 0 && outgoing.Volatile.LunarDance
+		var (
+			lunarDancePending bool = outgoing.HP == 0 && outgoing.Volatile.LunarDance
+			zHealPending      bool = outgoing.Volatile.ZMoveHealReplacement
+		)
+
 		if outgoing.Status != "" && outgoing.Ability == abilities.ByID.Naturalcure && !abilitySuppressed(outgoing) {
 			outgoing.Status = ""
 			outgoing.SleepTurns = 0
 			outgoing.ToxicTurns = 0
 			*events = append(*events, engine.Event{Kind: engine.EventStatusChanged, Actor: action.Actor, Target: &action.Actor})
 		}
+
 		clearPermanentFieldOnSwitch(state, action.Actor, events)
 		outgoing.Stages = moves.StatStages{}
 		outgoing.ToxicTurns = 0
@@ -125,6 +138,8 @@ func applySwitches(state *engine.StateSnapshot, actions []engine.PlayerAction, s
 		outgoing.Grounded = false
 		outgoing.LastMove = nil
 		outgoing.ChoiceLockedMove = nil
+		outgoing.Types = append(outgoing.Types[:0], outgoing.Species.Types...)
+		outgoing.ProteanUsed = false
 		outgoing.Volatile = engine.VolatileState{}
 		player.ActiveIndices[activeSlot] = action.Action.SwitchTo
 		switchedOut[action.Actor] = incoming
@@ -134,6 +149,11 @@ func applySwitches(state *engine.StateSnapshot, actions []engine.PlayerAction, s
 		if lunarDancePending {
 			if err = applyLunarDanceRecovery(&player.Team[action.Action.SwitchTo], incoming, events); err != nil {
 				return
+			}
+		} else if zHealPending {
+			var pokemon *engine.Pokemon = &player.Team[action.Action.SwitchTo]
+			if healPokemonAmount(pokemon, pokemon.MaxHP) > 0 {
+				*events = append(*events, engine.Event{Kind: engine.EventHealed, Actor: incoming, Target: &incoming})
 			}
 		}
 
@@ -185,6 +205,10 @@ func applySwitchInEffects(state *engine.StateSnapshot, target engine.PokemonTarg
 	}
 
 	var context effectContext = effectContext{state: state, pokemon: pokemon, target: target, events: events}
+	if pokemon.Ability == abilities.ByID.Slowstart && !abilitySuppressed(pokemon) {
+		pokemon.SlowStartTurns = 5
+	}
+
 	dispatchEffects(effectSwitchIn, &context)
 }
 

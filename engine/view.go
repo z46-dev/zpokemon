@@ -138,7 +138,14 @@ func (battle *Battle) viewForLocked(playerID string) (view PlayerView, err error
 
 	for _, request := range battle.requests {
 		if request.PlayerID == playerID {
-			view.Requests = append(view.Requests, cloneRequests([]ActionRequest{request})[0])
+			var requestCopy ActionRequest = cloneRequests([]ActionRequest{request})[0]
+			if request.Actor.TeamIndex >= 0 && request.Actor.TeamIndex < len(ownPlayer.Team) {
+				var pokemon Pokemon = ownPlayer.Team[request.Actor.TeamIndex]
+				requestCopy.CanMegaEvolve = battle.regulation.MegaEvolutionEnabled() && canMegaEvolve(battle.state, request.Actor, pokemon)
+				requestCopy.CanUseZMove = battle.regulation.ZMovesEnabled() && canUseAnyZMove(battle.state, request.Actor, pokemon, requestCopy.Moves)
+			}
+
+			view.Requests = append(view.Requests, requestCopy)
 		}
 	}
 

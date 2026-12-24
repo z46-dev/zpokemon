@@ -5,26 +5,36 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/z46-dev/zpokemon/dex/moves"
+	"github.com/z46-dev/zpokemon/dex/types"
 )
 
-type (
-	// Item contains searchable item metadata and the full serialized source record.
-	Item struct {
-		ID            string          `json:"id"`
-		Number        int             `json:"number"`
-		Name          string          `json:"name"`
-		Generation    int             `json:"generation"`
-		IsNonstandard string          `json:"isNonstandard,omitempty"`
-		ShowdownData  json.RawMessage `json:"showdownData,omitempty"`
-	}
+// Item contains searchable item metadata and the full serialized source record.
+type Item struct {
+	ID              string               `json:"id"`
+	Number          int                  `json:"number"`
+	Name            string               `json:"name"`
+	Generation      int                  `json:"generation"`
+	IsNonstandard   string               `json:"isNonstandard,omitempty"`
+	ShowdownData    json.RawMessage      `json:"showdownData,omitempty"`
+	ZMoveType       types.Type           `json:"-"`
+	ZMove           *moves.Move          `json:"-"`
+	ZMoveFrom       *moves.Move          `json:"-"`
+	FlingPower      int                  `json:"-"`
+	FlingStatus     moves.Status         `json:"-"`
+	FlingVolatile   moves.VolatileStatus `json:"-"`
+	CannotBeFling   bool                 `json:"-"`
+	CannotBeRemoved bool                 `json:"-"`
+	IsBerry         bool                 `json:"-"`
+}
 
-	// Catalog stores items for iteration and normalized lookup.
-	Catalog struct {
-		items  []*Item
-		byID   map[string]*Item
-		byName map[string]*Item
-	}
-)
+// Catalog stores items for iteration and normalized lookup.
+type Catalog struct {
+	items  []*Item
+	byID   map[string]*Item
+	byName map[string]*Item
+}
 
 // NewCatalog creates an empty item catalog.
 func NewCatalog() (catalog *Catalog) {

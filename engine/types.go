@@ -10,6 +10,7 @@ import (
 	"github.com/z46-dev/zpokemon/dex/moves"
 	"github.com/z46-dev/zpokemon/dex/natures"
 	"github.com/z46-dev/zpokemon/dex/species"
+	"github.com/z46-dev/zpokemon/dex/types"
 	"github.com/z46-dev/zpokemon/regulation"
 )
 
@@ -24,13 +25,15 @@ type EventKind string
 
 // Pokemon stores one combatant's configured battle data and current HP.
 type Pokemon struct {
-	Species  *species.Species
-	Moves    []*moves.Move
-	Ability  *abilities.Ability
-	Item     *items.Item
-	Gender   Gender
-	Volatile VolatileState
-	PP       []MovePP
+	Species        *species.Species
+	Types          []types.Type
+	Moves          []*moves.Move
+	Ability        *abilities.Ability
+	Item           *items.Item
+	LastEatenBerry *items.Item
+	Gender         Gender
+	Volatile       VolatileState
+	PP             []MovePP
 	// Level is the effective battle level; Champions battles normalize it to 50.
 	Level  uint8
 	Nature *natures.Nature
@@ -43,6 +46,11 @@ type Pokemon struct {
 	Stats              StatSpread
 	HP                 int
 	MaxHP              int
+	ActedThisTurn      bool
+	ProteanUsed        bool
+	UnburdenActive     bool
+	TruantLoafing      bool
+	SlowStartTurns     uint8
 	Status             moves.Status
 	SleepTurns         uint8
 	ToxicTurns         uint8
@@ -107,10 +115,12 @@ type Player struct {
 
 // Side groups participants that share the same victory condition.
 type Side struct {
-	ID          string
-	PlayerIDs   []string
-	ActiveSlots int
-	Forfeited   bool
+	ID                string
+	PlayerIDs         []string
+	ActiveSlots       int
+	Forfeited         bool
+	MegaEvolutionUsed bool
+	ZMoveUsed         bool
 }
 
 // StateSnapshot is a detached view of all battle sides and participants at one turn.
@@ -155,23 +165,27 @@ type PokemonTarget struct {
 
 // Action is a player's move or switch choice.
 type Action struct {
-	Kind     ActionKind
-	Move     *moves.Move
-	Target   *PokemonTarget
-	SwitchTo int
+	Kind       ActionKind
+	Move       *moves.Move
+	Target     *PokemonTarget
+	SwitchTo   int
+	MegaEvolve bool
+	UseZMove   bool
 }
 
 // ActionRequest asks for one active Pokémon's action before the shared deadline.
 type ActionRequest struct {
-	RequestID uint64
-	Turn      uint64
-	PlayerID  string
-	Actor     PokemonTarget
-	Deadline  time.Time
-	Active    Pokemon
-	Moves     []*moves.Move
-	Options   []MoveOption
-	Switches  []int
+	RequestID     uint64
+	Turn          uint64
+	PlayerID      string
+	Actor         PokemonTarget
+	Deadline      time.Time
+	Active        Pokemon
+	Moves         []*moves.Move
+	Options       []MoveOption
+	Switches      []int
+	CanMegaEvolve bool
+	CanUseZMove   bool
 }
 
 // MovePP stores one move slot's current and maximum battle PP.
@@ -200,6 +214,7 @@ type PlayerAction struct {
 	Actor       PokemonTarget
 	ActorGender Gender
 	Action      Action
+	FlingItem   *items.Item
 }
 
 // Event carries a typed outcome that clients can present or tests can inspect.
@@ -329,6 +344,7 @@ const (
 	EventStatusChanged        EventKind  = "status-changed"
 	EventStatStagesChanged    EventKind  = "stat-stages-changed"
 	EventMoveBlocked          EventKind  = "move-blocked"
+	EventMoveReflected        EventKind  = "move-reflected"
 	EventHealed               EventKind  = "healed"
 	EventProtected            EventKind  = "protected"
 	EventSubstituteCreated    EventKind  = "substitute-created"
@@ -340,5 +356,9 @@ const (
 	EventRecoilDamage         EventKind  = "recoil-damage"
 	EventPPChanged            EventKind  = "pp-changed"
 	EventItemConsumed         EventKind  = "item-consumed"
+	EventItemRemoved          EventKind  = "item-removed"
+	EventItemRestored         EventKind  = "item-restored"
 	EventFieldChanged         EventKind  = "field-changed"
+	EventMegaEvolved          EventKind  = "mega-evolved"
+	EventZMoveUsed            EventKind  = "z-move-used"
 )

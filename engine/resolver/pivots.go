@@ -13,7 +13,12 @@ func canPivot(state engine.StateSnapshot, actor engine.PokemonTarget) (allowed b
 		pokemon   *engine.Pokemon
 		lookupErr error
 	)
-	if pokemon, lookupErr = activePokemon(&state, actor); lookupErr != nil || pokemon.HP <= 0 || pokemon.PartialTrapTurns > 0 || pokemon.Ingrained || pokemon.Volatile.OctolockSource != (engine.PokemonTarget{}) || pokemon.Volatile.NoRetreat {
+
+	if pokemon, lookupErr = activePokemon(&state, actor); lookupErr != nil || pokemon.HP <= 0 {
+		return
+	}
+
+	if !shedShellActive(pokemon) && (pokemon.PartialTrapTurns > 0 || pokemon.Ingrained || pokemon.Volatile.OctolockSource != (engine.PokemonTarget{}) || pokemon.Volatile.NoRetreat || trappedByAbility(&state, actor, pokemon)) {
 		return
 	}
 
@@ -21,6 +26,7 @@ func canPivot(state engine.StateSnapshot, actor engine.PokemonTarget) (allowed b
 		if player.ID != actor.PlayerID || player.SideID != actor.SideID {
 			continue
 		}
+
 		for teamIndex, reserve := range player.Team {
 			if !slices.Contains(player.ActiveIndices, teamIndex) && reserve.HP > 0 {
 				allowed = true
@@ -28,6 +34,7 @@ func canPivot(state engine.StateSnapshot, actor engine.PokemonTarget) (allowed b
 			}
 		}
 	}
+
 	return
 }
 
@@ -39,5 +46,6 @@ func moveUsedSince(events []engine.Event, start int, actor engine.PokemonTarget,
 			return
 		}
 	}
+
 	return
 }

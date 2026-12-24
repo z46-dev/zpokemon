@@ -18,6 +18,7 @@ type Builder struct {
 	format               Format
 	sameTypeAttackBonus  float64
 	megaEvolutionEnabled bool
+	zMovesEnabled        bool
 	hideOpponentHealth   bool
 	whitelistedSpecies   []*species.Species
 	blacklistedSpecies   []*species.Species
@@ -87,6 +88,20 @@ func (builder *Builder) EnableMegaEvolution() (updated *Builder) {
 // DisableMegaEvolution disallows Mega Evolution under this ruleset.
 func (builder *Builder) DisableMegaEvolution() (updated *Builder) {
 	builder.megaEvolutionEnabled = false
+	updated = builder
+	return
+}
+
+// EnableZMoves permits one compatible Z-Move per side.
+func (builder *Builder) EnableZMoves() (updated *Builder) {
+	builder.zMovesEnabled = true
+	updated = builder
+	return
+}
+
+// DisableZMoves disallows Z-Moves under this ruleset.
+func (builder *Builder) DisableZMoves() (updated *Builder) {
+	builder.zMovesEnabled = false
 	updated = builder
 	return
 }
@@ -223,6 +238,7 @@ func (builder *Builder) Build() (regulation *Regulation, err error) {
 	regulation = &Regulation{
 		name: builder.name, statMode: builder.statMode, ppMode: builder.ppMode, format: cloneFormat(builder.format), sameTypeAttackBonus: builder.sameTypeAttackBonus,
 		megaEvolutionEnabled: builder.megaEvolutionEnabled,
+		zMovesEnabled:        builder.zMovesEnabled,
 		hideOpponentHealth:   builder.hideOpponentHealth,
 		whitelistedSpecies:   whitelistedSpecies, blacklistedSpecies: blacklistedSpecies,
 		whitelistedMoves: whitelistedMoves, blacklistedMoves: blacklistedMoves,

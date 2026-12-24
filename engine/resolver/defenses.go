@@ -80,7 +80,7 @@ func (resolver *Resolver) tryProtect(pokemon *engine.Pokemon, protection moves.V
 
 // applyProtectionContact resolves contact penalties for protective shield moves.
 func (resolver *Resolver) applyProtectionContact(state *engine.StateSnapshot, attacker, defender *engine.Pokemon, action engine.PlayerAction, events *[]engine.Event) (err error) {
-	if !action.Action.Move.Flags.Has(moves.FlagContact) {
+	if !moveMakesContact(attacker, action.Action.Move) {
 		return
 	}
 

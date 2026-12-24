@@ -17,7 +17,7 @@ Status meanings:
 | Feature family | Status | Coverage / known limits |
 | --- | --- | --- |
 | Turns, action ordering, replacements, pivots | Partial | Action lifecycle and immediate pivots are implemented; audit edge cases and full format parity. See `engine/*test.go`, `engine/resolver/*test.go`. |
-| Move priority and speed ordering | Partial | Move priority, Prankster, Gale Wings, Triage, Custap Berry, Choice Scarf, weather speed, terrain speed, paralysis, and Quick Feet are implemented; Quick Claw and remaining order modifiers need coverage. |
+| Move priority and speed ordering | Partial | Move priority, Prankster, Gale Wings, Triage, Custap Berry, Choice Scarf, weather speed, terrain speed, paralysis, Quick Feet, Quick Claw, and Quick Draw are implemented; remaining order modifiers need coverage. |
 | Damage, stats, types, accuracy, critical hits | Partial | Core formulas, dual-type effectiveness, held type boosts, gems, resistance berries, and ability/item damage modifiers have focused coverage; audit edge cases and Champions-specific mechanics. See `engine/stats_test.go`, `engine/resolver/damage_test.go`, and `engine/resolver/combat_coverage_test.go`. |
 | Player views and hidden information | Partial | Opponent HP can be percentage-only and private PP changes are hidden; continue auditing information leaks. See `engine/view_test.go`. |
 | Replay persistence and rendering | Not started | Events are structured, but no stable replay format or playback renderer exists. |
@@ -48,15 +48,15 @@ including nonstandard and past-generation records. The manifests currently cover
 the manifest tags the 93 Mega Stones and 35 Z-Crystals separately. Catalog data
 does not count as implemented battle behavior.
 
-| Catalog | Entries | Implemented | Data only | Manifest |
-| --- | ---: | ---: | ---: | --- |
-| Abilities | 322 | 89 | 233 | [ability-coverage.csv](ability-coverage.csv) |
-| Items | 587 | 147 | 440 | [item-coverage.csv](item-coverage.csv) |
+| Catalog | Entries | Implemented | Partial | Data only | Manifest |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Abilities | 322 | 203 | 0 | 119 | [ability-coverage.csv](ability-coverage.csv) |
+| Items | 587 | 533 | 0 | 54 | [item-coverage.csv](item-coverage.csv) |
 
 | Feature family | Status | Coverage / known limits |
 | --- | --- | --- |
-| Abilities | Partial | Shared handlers cover status defenses, type absorption, damage and defensive modifiers, residual effects, field-dependent Speed, move priority, accuracy, critical hits, survival, weather, and terrain; many individual ability interactions remain. See the ability manifest and `engine/resolver/combat_coverage_test.go`. |
-| Items | Partial | Shared handlers cover type boosters, gems, resistance and threshold berries, choice/damage items, accuracy and critical items, weather-duration items, survival, residuals, and PP recovery; many held item effects remain. Mega Stones and Z-Crystals are cataloged but do not yet have transformation behavior. See the item manifest and `engine/resolver/combat_coverage_test.go`. |
+| Abilities | Partial | Shared handlers cover status defenses and recovery, Grass-type ally protection, status immunity bypass, status-move blocking, type absorption, damage and defensive modifiers, residual effects, field-dependent Speed, weather evasion, accuracy and ally accuracy, secondary-effect probability, critical hits, survival, weather suppression, auras, doubles damage support and protection, effectiveness and critical modifiers, type conversion, Protean/Libero typing, stat-drop protection and reactions, Arena Trap, Shadow Tag, Magnet Pull, Damp, Bulletproof, and Aftermath. Many ability interactions remain. See the ability manifest and focused resolver tests. |
+| Items | Partial | 533 rows have at least one tested runtime behavior and 54 remain data only. The 282 Fling-capable entries use generated typed power/status/volatile metadata through one shared path. All 35 Z-Crystals have typed status and damaging Z-Move paths, including status-move redirection. Shared handlers cover type boosters, gems, resistance and threshold berries, status berries, stat-drop and secondary-effect protection, multi-hit, trapping protection, choice/damage/accuracy items, weather-duration items, survival, residuals, and PP recovery. Mega Stones drive opt-in Mega Evolution; required-item Origin/Primal, Drive, Memory, mask, and Crowned forms are calculated from linked species data. Many held effects and interactions remain. See the item manifest and focused resolver tests. |
 | Ability/item suppression and interaction ordering | Partial | Gastro Acid and Embargo suppression are handled for registered effects; broader suppression and ordering rules remain. |
 
 The first status-effect batch uses shared hooks for major-status immunity,
@@ -64,9 +64,21 @@ confusion immunity, major-status berries, and confusion berries. Focused cases
 cover each immunity family and each targeted status berry, plus Lum, Persim, and
 Embargo suppression in `engine/resolver/status_ability_item_test.go`.
 
-The current catalog baseline implements 89 of 322 abilities (27.6%) and 147 of
-587 items (25.0%). These counts describe entries with runtime behavior; they do
-not imply full interaction parity across every format or generation.
+The current catalog pass has at least one tested runtime behavior for 220 of
+322 abilities (68.3%). Of 587 items, 533 have their tracked behavior implemented
+(90.8%), and 54 remain data only. Fling behavior is complete for the 282 catalog
+entries with Fling metadata; this does not imply each item's separate held
+effect or every cross-generation interaction is complete. Knock Off removes
+eligible held items, receives its held-item power boost, and respects Sticky
+Hold and generated unremovable-item metadata.
+
+Mega Evolution is a once-per-side, player-selected action and updates the
+combatant's linked form stats, types, and ability before its move. Z-Moves use
+typed crystal-to-move references, enforce one use per side, and cover damaging
+and common status Z effects. Origin/Primal item forms use each form's required
+item link during team construction. Remaining work includes less common Z
+status effects, form reversion/item removal interactions, and broad item and
+ability effect parity.
 
 Weather and terrain are independent members of `engine.FieldState`, so both
 can remain active at once. Their priorities and finite timers are stored

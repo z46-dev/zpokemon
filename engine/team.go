@@ -2,9 +2,12 @@ package engine
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/z46-dev/zpokemon/dex/moves"
 	"github.com/z46-dev/zpokemon/dex/natures"
+	"github.com/z46-dev/zpokemon/dex/species"
+	"github.com/z46-dev/zpokemon/dex/types"
 	"github.com/z46-dev/zpokemon/regulation"
 )
 
@@ -164,6 +167,16 @@ func createPokemon(build PokemonConfig, mode StatMode, ppMode regulation.PPMode)
 		return
 	}
 
+	var speciesData *species.Species = build.Species
+	if build.Item != nil {
+		for _, form := range build.Species.OtherFormes {
+			if form.RequiredItem == build.Item && !strings.Contains(form.Forme, "Mega") && !strings.Contains(form.Forme, "Tera") && form.Forme != "Ultra" {
+				speciesData = form
+				break
+			}
+		}
+	}
+
 	for _, move := range build.Moves {
 		if move == nil {
 			err = fmt.Errorf("moves must not contain nil entries")
@@ -207,7 +220,7 @@ func createPokemon(build PokemonConfig, mode StatMode, ppMode regulation.PPMode)
 		calculationNature = alignment
 	}
 
-	if stats, err = CalculateStats(build.Species, build.Level, calculationNature, build.EVs, build.IVs, build.StatPoints, mode); err != nil {
+	if stats, err = CalculateStats(speciesData, build.Level, calculationNature, build.EVs, build.IVs, build.StatPoints, mode); err != nil {
 		return
 	}
 
@@ -216,14 +229,14 @@ func createPokemon(build PokemonConfig, mode StatMode, ppMode regulation.PPMode)
 	}
 
 	pokemon = Pokemon{
-		Species: build.Species, Moves: append([]*moves.Move(nil), build.Moves...), Ability: build.Ability,
+		Species: speciesData, Types: append([]types.Type(nil), speciesData.Types...), Moves: append([]*moves.Move(nil), build.Moves...), Ability: build.Ability,
 		PP: pp, Item: build.Item, Gender: build.Gender, Level: battleLevel, Nature: nature, StatAlignment: alignment,
 		EVs: build.EVs, IVs: build.IVs, StatPoints: build.StatPoints, Stats: stats,
 		HP: stats.HP, MaxHP: stats.HP,
 	}
 
 	if pokemon.Ability == nil {
-		pokemon.Ability = build.Species.Abilities.Primary
+		pokemon.Ability = speciesData.Abilities.Primary
 	}
 
 	return

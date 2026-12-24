@@ -48,6 +48,8 @@ var heldTypeEffects = map[*items.Item]heldTypeEffect{
 	items.ByID.Mindplate:      {element: types.Psychic},
 	items.ByID.Normalgem:      {element: types.Normal, gem: true},
 	items.ByID.Pixieplate:     {element: types.Fairy},
+	items.ByID.Pinkbow:        {element: types.Normal},
+	items.ByID.Polkadotbow:    {element: types.Normal},
 	items.ByID.Poisongem:      {element: types.Poison, gem: true},
 	items.ByID.Poisonmemory:   {element: types.Poison},
 	items.ByID.Psychicgem:     {element: types.Psychic, gem: true},

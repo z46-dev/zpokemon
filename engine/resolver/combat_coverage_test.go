@@ -71,6 +71,13 @@ func TestTypeBoostGemAndResistBerryFamilies(t *testing.T) {
 	resisted = resolveOneMove(t, attacker, defender, engine.Action{Kind: engine.ActionUseMove, Move: moves.ByID.Icebeam}, fixedRandom{})
 	assert.Less(t, resisted.Events[len(resisted.Events)-1].Amount, base.Events[0].Amount)
 	assert.Nil(t, resisted.State.Players[1].Team[0].Item)
+
+	attacker = mechanicPokemon(species.ByID.Charizard, moves.ByID.Tackle, 500, 500, engine.StatSpread{Attack: 100, Speed: 100})
+	defender = mechanicPokemon(species.ByID.Bulbasaur, moves.ByID.Tackle, 500, 500, engine.StatSpread{Defense: 100, Speed: 50})
+	base = resolveOneMove(t, attacker, defender, engine.Action{Kind: engine.ActionUseMove, Move: moves.ByID.Tackle}, fixedRandom{})
+	attacker.Item = items.ByID.Pinkbow
+	boosted = resolveOneMove(t, attacker, defender, engine.Action{Kind: engine.ActionUseMove, Move: moves.ByID.Tackle}, fixedRandom{})
+	assert.Greater(t, boosted.Events[0].Amount, base.Events[0].Amount)
 }
 
 // TestThresholdBerryAndWeatherSpeedFamilies checks end-of-hit berry triggers and field-dependent Speed.
@@ -96,10 +103,18 @@ func TestThresholdBerryAndWeatherSpeedFamilies(t *testing.T) {
 		{PlayerID: "p1", Actor: engine.PokemonTarget{SideID: "red", PlayerID: "p1", TeamIndex: 0}, Action: engine.Action{Kind: engine.ActionUseMove, Move: moves.ByID.Tackle}},
 		{PlayerID: "p2", Actor: engine.PokemonTarget{SideID: "blue", PlayerID: "p2", TeamIndex: 0}, Action: engine.Action{Kind: engine.ActionUseMove, Move: moves.ByID.Tackle}},
 	})
+
 	assert.NoError(t, err)
 	assert.Greater(t, result.State.Players[0].Team[0].HP, 30)
 	assert.Nil(t, result.State.Players[0].Team[0].Item)
 	assert.Equal(t, "p1", result.Events[0].Actor.PlayerID)
+
+	actor.Item = items.ByID.Berry
+	result = resolveOneMove(t, actor, foe, engine.Action{Kind: engine.ActionUseMove, Move: moves.ByID.Tackle}, fixedRandom{})
+	assert.Equal(t, 40, result.State.Players[0].Team[0].HP)
+	actor.Item = items.ByID.Goldberry
+	result = resolveOneMove(t, actor, foe, engine.Action{Kind: engine.ActionUseMove, Move: moves.ByID.Tackle}, fixedRandom{})
+	assert.Equal(t, 60, result.State.Players[0].Team[0].HP)
 }
 
 // TestSturdyAndFocusSashPreventOneHitKnockouts covers ability and item survival effects.
@@ -144,12 +159,14 @@ func TestChoiceItemLocksTheFirstSelectedMove(t *testing.T) {
 	first, err = resolver.NewWithRandomSource(regulation.Champions(), fixedRandom{}).Resolve(state, []engine.PlayerAction{{
 		PlayerID: "p1", Actor: engine.PokemonTarget{SideID: "red", PlayerID: "p1", TeamIndex: 0}, Action: engine.Action{Kind: engine.ActionUseMove, Move: moves.ByID.Tackle},
 	}})
+
 	assert.NoError(t, err)
 	assert.Same(t, moves.ByID.Tackle, first.State.Players[0].Team[0].ChoiceLockedMove)
 
 	second, err = resolver.NewWithRandomSource(regulation.Champions(), fixedRandom{}).Resolve(first.State, []engine.PlayerAction{{
 		PlayerID: "p1", Actor: engine.PokemonTarget{SideID: "red", PlayerID: "p1", TeamIndex: 0}, Action: engine.Action{Kind: engine.ActionUseMove, Move: moves.ByID.Growl},
 	}})
+
 	assert.NoError(t, err)
 	assert.Equal(t, engine.EventMoveFailed, second.Events[0].Kind)
 }
@@ -176,6 +193,7 @@ func TestPriorityAndSoundDefenseFamilies(t *testing.T) {
 		{PlayerID: "p1", Actor: engine.PokemonTarget{SideID: "red", PlayerID: "p1", TeamIndex: 0}, Action: engine.Action{Kind: engine.ActionUseMove, Move: moves.ByID.Growl}},
 		{PlayerID: "p2", Actor: engine.PokemonTarget{SideID: "blue", PlayerID: "p2", TeamIndex: 0}, Action: engine.Action{Kind: engine.ActionUseMove, Move: moves.ByID.Tackle}},
 	})
+
 	assert.NoError(t, err)
 	assert.Equal(t, engine.EventItemConsumed, result.Events[0].Kind)
 	assert.Equal(t, "p1", result.Events[0].Actor.PlayerID)

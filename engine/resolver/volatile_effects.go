@@ -1,6 +1,7 @@
 package resolver
 
 import (
+	"github.com/z46-dev/zpokemon/dex/abilities"
 	"github.com/z46-dev/zpokemon/dex/moves"
 	"github.com/z46-dev/zpokemon/dex/types"
 	"github.com/z46-dev/zpokemon/engine"
@@ -8,6 +9,16 @@ import (
 
 // applyVolatileStatus applies supported temporary effects to a combatant.
 func (resolver *Resolver) applyVolatileStatus(state *engine.StateSnapshot, target *engine.Pokemon, targetRef engine.PokemonTarget, status moves.VolatileStatus, action engine.PlayerAction, events *[]engine.Event) (applied bool, err error) {
+	if aromaVeilProtects(state, targetRef, status) {
+		return
+	}
+
+	var immunityContext effectContext = effectContext{pokemon: target, volatile: status}
+	dispatchEffects(effectVolatileImmunity, &immunityContext)
+	if immunityContext.immune {
+		return
+	}
+
 	if status == moves.VolatileCharge {
 		var actor *engine.Pokemon
 		if actor, err = activePokemon(state, action.Actor); err != nil {
@@ -22,7 +33,7 @@ func (resolver *Resolver) applyVolatileStatus(state *engine.StateSnapshot, targe
 
 	switch status {
 	case moves.VolatileConfusion:
-		var context effectContext = effectContext{pokemon: target, volatile: status}
+		var context effectContext = effectContext{state: state, pokemon: target, target: targetRef, volatile: status}
 		dispatchEffects(effectVolatileImmunity, &context)
 
 		if context.immune {
@@ -62,6 +73,11 @@ func (resolver *Resolver) applyVolatileStatus(state *engine.StateSnapshot, targe
 		target.Flinched = true
 		applied = true
 		*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Volatile: status, VolatileActive: true})
+		if target.Ability == abilities.ByID.Steadfast && !abilitySuppressed(target) {
+			if stages := applyStatStages(target, moves.StatStages{Speed: 1}); stages.Speed != 0 {
+				*events = append(*events, engine.Event{Kind: engine.EventStatStagesChanged, Actor: action.Actor, Move: action.Action.Move, Target: &targetRef, Stages: stages})
+			}
+		}
 	case moves.VolatileProtect, moves.VolatileMaxguard, moves.VolatileBanefulbunker, moves.VolatileBurningbulwark, moves.VolatileKingsshield, moves.VolatileObstruct, moves.VolatileSilktrap, moves.VolatileSpikyshield:
 		if protected, protectErr := resolver.tryProtect(target, status, action, events); protectErr != nil {
 			err = protectErr
@@ -243,7 +259,7 @@ func speciesHasType(pokemon *engine.Pokemon, element types.Type) (hasType bool) 
 		return
 	}
 
-	for _, pokemonType := range pokemon.Species.Types {
+	for _, pokemonType := range pokemonTypes(pokemon) {
 		if pokemonType == element {
 			hasType = true
 			return

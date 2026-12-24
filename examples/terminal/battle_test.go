@@ -4,7 +4,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rivo/tview"
 	"github.com/stretchr/testify/assert"
+	"github.com/z46-dev/zpokemon/dex/items"
 	"github.com/z46-dev/zpokemon/dex/moves"
 	"github.com/z46-dev/zpokemon/dex/species"
 	"github.com/z46-dev/zpokemon/dex/types"
@@ -27,7 +29,7 @@ func TestTerminalBattleRefreshAndChoice(t *testing.T) {
 	assert.Contains(t, game.player.GetText(true), "Garchomp")
 	assert.Contains(t, game.player.GetText(true), "Lv.50")
 	assert.Contains(t, game.player.GetText(true), "185/185 HP")
-	assert.Contains(t, game.trainer.GetText(true), "Glimmora")
+	assert.Contains(t, game.trainer.GetText(true), "Cinderace")
 	assert.Contains(t, game.trainer.GetText(true), "100.0% HP")
 	assert.NotContains(t, game.trainer.GetText(true), "110/110 HP")
 	assert.True(t, game.battle.Regulation().HidesOpponentHealth())
@@ -47,7 +49,7 @@ func TestTerminalBattleRefreshAndChoice(t *testing.T) {
 	assert.Equal(t, menuBattle, game.menuMode)
 	assert.Equal(t, 5, game.choices.GetItemCount())
 	item, _ = game.choices.GetItemText(0)
-	assert.Contains(t, item, "1×")
+	assert.Contains(t, item, "0.5×")
 	item, _ = game.choices.GetItemText(4)
 	assert.Equal(t, "Back", item)
 	game.choices.GetItemSelectedFunc(4)()
@@ -78,6 +80,32 @@ func TestTerminalBattleRefreshAndChoice(t *testing.T) {
 	assert.Contains(t, game.log[0], "Turn 1")
 	assert.True(t, strings.Contains(game.eventView.GetText(true), "used"))
 	assert.Contains(t, game.eventView.GetText(true), "Turn 1")
+}
+
+// TestTerminalZMoveSelectionShowsOnlyPoweredCompatibleMoves checks the Z toggle changes move choices.
+func TestTerminalZMoveSelectionShowsOnlyPoweredCompatibleMoves(t *testing.T) {
+	var game terminalBattle
+	game.choices = tview.NewList().ShowSecondaryText(false)
+	game.request = engine.ActionRequest{
+		Active:        engine.Pokemon{Item: items.ByID.Wateriumz},
+		Moves:         []*moves.Move{moves.ByID.Hydropump, moves.ByID.Psychic, moves.ByID.Protect},
+		CanUseZMove:   true,
+		CanMegaEvolve: false,
+	}
+	game.view.Opponents = []engine.ParticipantView{{Team: []engine.PokemonView{{Species: species.ByID.Charizard, Active: true, Health: engine.HealthReading{Value: 100, Maximum: 100}}}}}
+	game.showBattleOptions()
+	game.choices.GetItemSelectedFunc(0)()
+
+	var options []string
+	for index := 0; index < game.choices.GetItemCount(); index++ {
+		var option string
+		option, _ = game.choices.GetItemText(index)
+		options = append(options, option)
+	}
+
+	assert.Contains(t, options, "Hydro Vortex · Water · 185 power · 80% acc · 2×")
+	assert.NotContains(t, options, "Psychic · Psychic · 90 power · 100% acc · 1×")
+	assert.Contains(t, options, "Z-Protect · status · always hits · priority +4")
 }
 
 // TestTerminalBattleLogAddsOneSeparatorPerTurn verifies separators stay unique as the log advances.
@@ -161,12 +189,16 @@ func TestTerminalBattlePausesForUTurnReplacementBeforeTheRemainingMove(t *testin
 	}
 	assert.Equal(t, uint64(2), view.Turn)
 	assert.Contains(t, game.eventView.GetText(true), "switched out")
-	assert.Contains(t, game.eventView.GetText(true), "used Sludge Bomb")
+	assert.Contains(t, game.eventView.GetText(true), "Inferno Overdrive")
 
 	var garchomp engine.PokemonView
 	garchomp, _ = teamPokemon(view, playerID, 1)
 	assert.True(t, garchomp.Active)
-	assert.Less(t, garchomp.Health.Value, garchomp.Health.Maximum)
+	if strings.Contains(game.eventView.GetText(true), "Inferno Overdrive missed") {
+		assert.Equal(t, garchomp.Health.Maximum, garchomp.Health.Value)
+	} else {
+		assert.Less(t, garchomp.Health.Value, garchomp.Health.Maximum)
+	}
 }
 
 // findMove returns the selected move by generated ID for a request.
