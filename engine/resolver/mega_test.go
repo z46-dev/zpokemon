@@ -45,3 +45,39 @@ func TestMegaEvolutionUsesStoneLinkedFormAndIsLimitedToOnePerSide(t *testing.T) 
 		t.Fatal("expected a second Mega Evolution to fail")
 	}
 }
+
+// TestMegaEvolutionHappensBeforeMovesRegardlessOfMovePriority checks the turn's pre-move phase.
+func TestMegaEvolutionHappensBeforeMovesRegardlessOfMovePriority(t *testing.T) {
+	var (
+		metagross engine.Pokemon       = mechanicPokemon(species.ByID.Metagross, moves.ByID.Meteormash, 500, 500, engine.StatSpread{Attack: 200, Defense: 150, SpecialAttack: 100, SpecialDefense: 150, Speed: 50})
+		dragonite engine.Pokemon       = mechanicPokemon(species.ByID.Dragonite, moves.ByID.Extremespeed, 500, 500, engine.StatSpread{Attack: 200, Defense: 100, SpecialAttack: 100, SpecialDefense: 100, Speed: 200})
+		megaRef   engine.PokemonTarget = engine.PokemonTarget{SideID: "red", PlayerID: "p1", TeamIndex: 0}
+		dragonRef engine.PokemonTarget = engine.PokemonTarget{SideID: "blue", PlayerID: "p2", TeamIndex: 0}
+		state     engine.StateSnapshot = engine.StateSnapshot{
+			Sides: []engine.Side{{ID: "red", PlayerIDs: []string{"p1"}, ActiveSlots: 1}, {ID: "blue", PlayerIDs: []string{"p2"}, ActiveSlots: 1}},
+			Players: []engine.Player{
+				{ID: "p1", SideID: "red", ActiveIndices: []int{0}, Team: []engine.Pokemon{metagross}},
+				{ID: "p2", SideID: "blue", ActiveIndices: []int{0}, Team: []engine.Pokemon{dragonite}},
+			},
+		}
+		result engine.Resolution
+		err    error
+	)
+	state.Players[0].Team[0].Item = items.ByID.Metagrossite
+	result, err = resolver.NewWithRandomSource(regulation.MegaEnabled(), fixedRandom{value: 1}).Resolve(state, []engine.PlayerAction{
+		{PlayerID: "p1", Actor: megaRef, Action: engine.Action{Kind: engine.ActionUseMove, Move: moves.ByID.Meteormash, MegaEvolve: true}},
+		{PlayerID: "p2", Actor: dragonRef, Action: engine.Action{Kind: engine.ActionUseMove, Move: moves.ByID.Extremespeed}},
+	})
+	if !assert.NoError(t, err) {
+		return
+	}
+
+	assert.Equal(t, engine.EventMegaEvolved, result.Events[0].Kind)
+	var moveActors []string
+	for _, event := range result.Events {
+		if event.Kind == engine.EventMoveUsed {
+			moveActors = append(moveActors, event.PlayerID)
+		}
+	}
+	assert.Equal(t, []string{"p2", "p1"}, moveActors)
+}

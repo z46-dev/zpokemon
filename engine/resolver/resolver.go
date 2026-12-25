@@ -36,6 +36,9 @@ func (resolver *Resolver) Resolve(state engine.StateSnapshot, actions []engine.P
 	if err = applySwitches(&resolution.State, actions, switchedOut, &resolution.Events); err != nil {
 		return
 	}
+	if err = resolver.applyMegaEvolutions(&resolution.State, actions, &resolution.Events); err != nil {
+		return
+	}
 
 	for _, action := range actions {
 		if action.Action.Kind == engine.ActionUseMove {

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/z46-dev/zpokemon/dex/items"
 	"github.com/z46-dev/zpokemon/dex/moves"
 	"github.com/z46-dev/zpokemon/dex/species"
 	"github.com/z46-dev/zpokemon/engine"
@@ -30,6 +31,34 @@ func TestResolveHealingDrainAndRecoil(t *testing.T) {
 	result = resolveOneMove(t, actor, foe, engine.Action{Kind: engine.ActionUseMove, Move: moves.ByID.Flareblitz}, &sequenceRandom{values: []int{0, 0, 0, 99}})
 	assert.Equal(t, 456, result.State.Players[0].Team[0].HP)
 	assert.Empty(t, result.State.Players[1].Team[0].Status)
+	var recoilFound bool
+	for _, event := range result.Events {
+		if event.Kind == engine.EventRecoilDamage && event.Move == moves.ByID.Flareblitz {
+			recoilFound = true
+			assert.Equal(t, 44, event.Amount)
+		}
+	}
+	assert.True(t, recoilFound)
+}
+
+// TestUTurnLifeOrbDamageIsRecordedAsAnItemEffect distinguishes it from move recoil.
+func TestUTurnLifeOrbDamageIsRecordedAsAnItemEffect(t *testing.T) {
+	var (
+		actor engine.Pokemon = mechanicPokemon(species.ByID.Meowscarada, moves.ByID.Uturn, 500, 500, engine.StatSpread{Attack: 150, Speed: 100})
+		foe   engine.Pokemon = mechanicPokemon(species.ByID.Lucariomega, moves.ByID.Tackle, 1000, 1000, engine.StatSpread{Defense: 100, SpecialDefense: 100, Speed: 50})
+	)
+	actor.Item = items.ByID.Lifeorb
+
+	var result engine.Resolution = resolveOneMove(t, actor, foe, engine.Action{Kind: engine.ActionUseMove, Move: moves.ByID.Uturn}, fixedRandom{value: 1})
+	for _, event := range result.Events {
+		if event.Kind == engine.EventRecoilDamage && event.Item == items.ByID.Lifeorb {
+			assert.Equal(t, moves.ByID.Uturn, event.Move)
+			assert.Equal(t, 50, event.Amount)
+			return
+		}
+	}
+
+	t.Fatal("expected Life Orb damage after U-turn")
 }
 
 // TestResolveMultiHitProtectAndSubstitute covers multi-hit resolution and defensive volatiles.

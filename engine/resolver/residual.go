@@ -159,6 +159,10 @@ func (resolver *Resolver) applyResidualDamage(state *engine.StateSnapshot, event
 		}
 	}
 
+	if err = resolver.applyHealer(state, events); err != nil {
+		return
+	}
+
 	return
 }
 

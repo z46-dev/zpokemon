@@ -64,6 +64,51 @@ func TestZMoveTypeAndSignatureCrystalsCheckPowerAndPerSideUse(t *testing.T) {
 	}
 }
 
+// TestDamagingZMoveAlwaysHitsEvenWhenItsBaseMoveMisses verifies Z-Move accuracy.
+func TestDamagingZMoveAlwaysHitsEvenWhenItsBaseMoveMisses(t *testing.T) {
+	var (
+		attacker engine.Pokemon       = mechanicPokemon(species.ByID.Primarina, moves.ByID.Hydropump, 500, 500, engine.StatSpread{SpecialAttack: 200, Speed: 100})
+		defender engine.Pokemon       = mechanicPokemon(species.ByID.Charizard, moves.ByID.Tackle, 1000, 1000, engine.StatSpread{Defense: 100, SpecialDefense: 100, Speed: 50})
+		actor    engine.PokemonTarget = engine.PokemonTarget{SideID: "red", PlayerID: "p1", TeamIndex: 0}
+		state    engine.StateSnapshot = engine.StateSnapshot{
+			Sides: []engine.Side{{ID: "red", PlayerIDs: []string{"p1"}, ActiveSlots: 1}, {ID: "blue", PlayerIDs: []string{"p2"}, ActiveSlots: 1}},
+			Players: []engine.Player{
+				{ID: "p1", SideID: "red", ActiveIndices: []int{0}, Team: []engine.Pokemon{attacker}},
+				{ID: "p2", SideID: "blue", ActiveIndices: []int{0}, Team: []engine.Pokemon{defender}},
+			},
+		}
+		rules          *regulation.Regulation
+		battleResolver *resolver.Resolver
+		result         engine.Resolution
+		usedZMove      bool
+		err            error
+	)
+	state.Players[0].Team[0].Item = items.ByID.Wateriumz
+	if rules, err = regulation.NewRegulation().EnableZMoves().Build(); !assert.NoError(t, err) {
+		return
+	}
+	battleResolver = resolver.NewWithRandomSource(rules, fixedRandom{value: 99})
+
+	result, err = battleResolver.Resolve(state, []engine.PlayerAction{{PlayerID: "p1", Actor: actor, Action: engine.Action{Kind: engine.ActionUseMove, Move: moves.ByID.Hydropump}}})
+	if !assert.NoError(t, err) {
+		return
+	}
+	assert.Equal(t, 1000, result.State.Players[1].Team[0].HP)
+
+	result, err = battleResolver.Resolve(state, []engine.PlayerAction{{PlayerID: "p1", Actor: actor, Action: engine.Action{Kind: engine.ActionUseMove, Move: moves.ByID.Hydropump, UseZMove: true}}})
+	if !assert.NoError(t, err) {
+		return
+	}
+	assert.Less(t, result.State.Players[1].Team[0].HP, 1000)
+	for _, event := range result.Events {
+		if event.Kind == engine.EventMoveUsed && event.Move.Name == "Hydro Vortex" {
+			usedZMove = true
+			assert.True(t, event.Move.AlwaysHits)
+		}
+	}
+	assert.True(t, usedZMove)
+}
+
 // TestZMoveStatusCrystalUsesTheMove'sZEffect checks the shared status-move augmentation path.
 func TestZMoveStatusCrystalUsesTheMovesZEffect(t *testing.T) {
 	var (

@@ -8,6 +8,7 @@ import (
 	"github.com/z46-dev/zpokemon/dex/items"
 	"github.com/z46-dev/zpokemon/dex/moves"
 	"github.com/z46-dev/zpokemon/dex/species"
+	"github.com/z46-dev/zpokemon/dex/types"
 	"github.com/z46-dev/zpokemon/engine"
 )
 
@@ -47,6 +48,23 @@ func TestKnockOffRemovesHeldItemsAndGetsItsPowerBoost(t *testing.T) {
 	defender.Item = items.ByID.Garchompite
 	stone = resolveOneMove(t, attacker, defender, engine.Action{Kind: engine.ActionUseMove, Move: moves.ByID.Knockoff}, fixedRandom{})
 	assert.Equal(t, baseDamage, moveDamage(stone))
+}
+
+// TestKnockOffRestoresArceusFormAfterRemovingItsPlate checks Multitype tracks its held Plate.
+func TestKnockOffRestoresArceusFormAfterRemovingItsPlate(t *testing.T) {
+	var (
+		attacker engine.Pokemon = mechanicPokemon(species.ByID.Meowscarada, moves.ByID.Knockoff, 500, 500, engine.StatSpread{Attack: 150, Speed: 100})
+		defender engine.Pokemon = mechanicPokemon(species.ByID.Arceuswater, moves.ByID.Tackle, 500, 500, engine.StatSpread{Defense: 100, Speed: 50})
+	)
+	defender.Ability = abilities.ByID.Multitype
+	defender.Item = items.ByID.Splashplate
+	defender.Types = []types.Type{types.Water}
+
+	var result engine.Resolution = resolveOneMove(t, attacker, defender, engine.Action{Kind: engine.ActionUseMove, Move: moves.ByID.Knockoff}, fixedRandom{})
+	var arceus engine.Pokemon = result.State.Players[1].Team[0]
+	assert.Nil(t, arceus.Item)
+	assert.Equal(t, species.ByID.Arceus, arceus.Species)
+	assert.Equal(t, []types.Type{types.Normal}, arceus.Types)
 }
 
 // moveDamage returns the direct damage amount reported for the resolved move.

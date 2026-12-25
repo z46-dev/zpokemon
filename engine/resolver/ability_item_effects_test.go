@@ -41,6 +41,37 @@ func TestResolveIntimidateAppliesOnSwitchIn(t *testing.T) {
 	assert.Equal(t, engine.EventStatStagesChanged, result.Events[1].Kind)
 }
 
+// TestBerserkGeneRaisesAttackAndConfusesItsHolderOnEntry checks the legacy held-item effect.
+func TestBerserkGeneRaisesAttackAndConfusesItsHolderOnEntry(t *testing.T) {
+	var (
+		state  engine.StateSnapshot
+		result engine.Resolution
+		err    error
+	)
+
+	state.Sides = []engine.Side{{ID: "red"}, {ID: "blue"}}
+	state.Players = []engine.Player{
+		{ID: "p1", SideID: "red", ActiveIndices: []int{0}, Team: []engine.Pokemon{
+			{Species: species.ByID.Bulbasaur, HP: 50, MaxHP: 50},
+			{Species: species.ByID.Squirtle, Item: items.ByID.Berserkgene, HP: 50, MaxHP: 50},
+		}},
+		{ID: "p2", SideID: "blue", ActiveIndices: []int{0}, Team: []engine.Pokemon{{Species: species.ByID.Charmander, HP: 50, MaxHP: 50}}},
+	}
+
+	result, err = resolver.NewWithRandomSource(regulation.Champions(), fixedRandom{}).Resolve(state, []engine.PlayerAction{{
+		PlayerID: "p1", Actor: engine.PokemonTarget{SideID: "red", PlayerID: "p1", TeamIndex: 0}, Action: engine.Action{Kind: engine.ActionSwitch, SwitchTo: 1},
+	}})
+	if !assert.NoError(t, err) {
+		return
+	}
+
+	var holder engine.Pokemon = result.State.Players[0].Team[1]
+	assert.Equal(t, 2, holder.Stages.Attack)
+	assert.GreaterOrEqual(t, holder.ConfusionTurns, uint8(250))
+	assert.Nil(t, holder.Item)
+	assert.Contains(t, result.Events, engine.Event{Kind: engine.EventItemConsumed, Actor: engine.PokemonTarget{SideID: "red", PlayerID: "p1", TeamIndex: 1}, Target: &engine.PokemonTarget{SideID: "red", PlayerID: "p1", TeamIndex: 1}, Item: items.ByID.Berserkgene})
+}
+
 // TestAdrenalineOrbTriggersFromIntimidate checks its stat-drop interaction.
 func TestAdrenalineOrbTriggersFromIntimidate(t *testing.T) {
 	var (

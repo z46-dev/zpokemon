@@ -14,6 +14,11 @@ func (resolver *Resolver) isCritical(attacker, defender engine.Pokemon, move *mo
 		return
 	}
 
+	if attacker.Ability == abilities.ByID.Merciless && defender.Status == moves.StatusPoison && !abilitySuppressed(&attacker) {
+		critical = true
+		return
+	}
+
 	var stage int = max(0, move.CritRatio-1)
 	if attacker.Ability == abilities.ByID.Superluck && !abilitySuppressed(&attacker) {
 		stage++

@@ -152,10 +152,18 @@ func formatEvent(view engine.PlayerView, event engine.EventView) (line string) {
 		line = fmt.Sprintf("%s Mega Evolved", actorName)
 	case engine.EventMoveUsed:
 		line = fmt.Sprintf("%s used %s on %s", actorName, event.Move.Name, targetName)
+		if event.Critical {
+			line += " · critical hit"
+		}
+		if event.Effectiveness > 1 {
+			line += " · super effective"
+		} else if event.Effectiveness > 0 && event.Effectiveness < 1 {
+			line += " · not very effective"
+		}
 	case engine.EventMoveMissed:
 		line = fmt.Sprintf("%s's %s missed", actorName, event.Move.Name)
 	case engine.EventMoveImmune:
-		line = fmt.Sprintf("%s's move had no effect on %s", actorName, targetName)
+		line = fmt.Sprintf("%s's %s had no effect on %s", actorName, event.Move.Name, targetName)
 	case engine.EventPokemonSwitched:
 		line = fmt.Sprintf("%s switched out · %s entered", actorName, targetName)
 	case engine.EventPokemonFainted:
@@ -188,6 +196,10 @@ func formatEvent(view engine.PlayerView, event engine.EventView) (line string) {
 		line = fmt.Sprintf("%s knocked away %s", targetName, event.Item.Name)
 	case engine.EventItemRestored:
 		line = fmt.Sprintf("%s restored its %s", actorName, event.Item.Name)
+	case engine.EventPokemonTypeChanged:
+		if len(event.Types) > 0 {
+			line = fmt.Sprintf("%s changed to %s type", actorName, event.Types[0])
+		}
 	case engine.EventFieldChanged:
 		if event.WeatherChanged {
 			if event.Weather == moves.WeatherNone {
@@ -220,6 +232,9 @@ func formatEvent(view engine.PlayerView, event engine.EventView) (line string) {
 
 		if event.Volatile != "" {
 			cause = string(event.Volatile)
+			if event.Volatile == moves.VolatileBaddreams {
+				cause = "Bad Dreams"
+			}
 		}
 
 		line = fmt.Sprintf("%s was hurt by %s", targetName, cause)
@@ -234,7 +249,18 @@ func formatEvent(view engine.PlayerView, event engine.EventView) (line string) {
 	case engine.EventProtectionDamage:
 		line = fmt.Sprintf("%s was hurt by %s", actorName, string(event.Volatile))
 	case engine.EventRecoilDamage:
-		line = fmt.Sprintf("%s was hurt by recoil", actorName)
+		var damagedName string = targetName
+		if damagedName == "" {
+			damagedName = actorName
+		}
+
+		if event.Item != nil {
+			line = fmt.Sprintf("%s took %d damage from %s", damagedName, event.Amount, event.Item.Name)
+		} else if event.Move != nil && (event.Move.Effects.Recoil.Numerator > 0 || event.Move.Effects.StruggleRecoil) {
+			line = fmt.Sprintf("%s took %d recoil damage from %s", damagedName, event.Amount, event.Move.Name)
+		} else {
+			line = fmt.Sprintf("%s took %d damage triggered by %s", damagedName, event.Amount, actorName)
+		}
 	default:
 		line = string(event.Kind)
 	}

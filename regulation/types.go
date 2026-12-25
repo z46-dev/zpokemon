@@ -32,20 +32,34 @@ type Format struct {
 
 // Regulation stores immutable battle rules built from typed dex references.
 type Regulation struct {
-	name                 string
-	statMode             StatMode
-	ppMode               PPMode
-	format               Format
-	sameTypeAttackBonus  float64
-	megaEvolutionEnabled bool
-	zMovesEnabled        bool
-	hideOpponentHealth   bool
-	whitelistedSpecies   map[*species.Species]struct{}
-	blacklistedSpecies   map[*species.Species]struct{}
-	whitelistedMoves     map[*moves.Move]struct{}
-	blacklistedMoves     map[*moves.Move]struct{}
-	whitelistedAbilities map[*abilities.Ability]struct{}
-	blacklistedAbilities map[*abilities.Ability]struct{}
-	whitelistedItems     map[*items.Item]struct{}
-	blacklistedItems     map[*items.Item]struct{}
+	name                    string
+	statMode                StatMode
+	ppMode                  PPMode
+	format                  Format
+	sameTypeAttackBonus     float64
+	megaEvolutionEnabled    bool
+	zMovesEnabled           bool
+	dynamaxEnabled          bool
+	terastallizationEnabled bool
+	hideOpponentHealth      bool
+	whitelistedSpecies      map[*species.Species]struct{}
+	blacklistedSpecies      map[*species.Species]struct{}
+	whitelistedMoves        map[*moves.Move]struct{}
+	blacklistedMoves        map[*moves.Move]struct{}
+	whitelistedAbilities    map[*abilities.Ability]struct{}
+	blacklistedAbilities    map[*abilities.Ability]struct{}
+	whitelistedItems        map[*items.Item]struct{}
+	blacklistedItems        map[*items.Item]struct{}
+}
+
+// DynamaxEnabled reports whether the format allows Dynamax.
+func (regulation *Regulation) DynamaxEnabled() (enabled bool) {
+	enabled = regulation != nil && regulation.dynamaxEnabled
+	return
+}
+
+// TerastallizationEnabled reports whether the format allows Terastallization.
+func (regulation *Regulation) TerastallizationEnabled() (enabled bool) {
+	enabled = regulation != nil && regulation.terastallizationEnabled
+	return
 }

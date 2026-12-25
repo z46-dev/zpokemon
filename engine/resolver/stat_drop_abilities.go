@@ -42,6 +42,8 @@ func applyTargetStatStages(state *engine.StateSnapshot, targetRef engine.Pokemon
 		blocked = stages.Defense < 0
 	case abilities.ByID.Keeneye:
 		blocked = stages.Accuracy < 0
+	case abilities.ByID.Illuminate:
+		blocked = stages.Accuracy < 0
 	}
 
 	if !blocked {

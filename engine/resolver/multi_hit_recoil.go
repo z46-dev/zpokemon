@@ -87,6 +87,7 @@ func (resolver *Resolver) applyDrainAndRecoil(actor, defender *engine.Pokemon, a
 		}
 
 		actor.HP -= recoil
+		*events = append(*events, engine.Event{Kind: engine.EventRecoilDamage, Actor: action.Actor, Move: move, Target: &action.Actor, Amount: recoil})
 		if actor.HP == 0 {
 			*events = append(*events, engine.Event{Kind: engine.EventPokemonFainted, Actor: action.Actor, Target: &action.Actor})
 		}

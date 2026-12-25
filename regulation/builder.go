@@ -12,22 +12,24 @@ import (
 
 // Builder collects regulation rules before validating and freezing them.
 type Builder struct {
-	name                 string
-	statMode             StatMode
-	ppMode               PPMode
-	format               Format
-	sameTypeAttackBonus  float64
-	megaEvolutionEnabled bool
-	zMovesEnabled        bool
-	hideOpponentHealth   bool
-	whitelistedSpecies   []*species.Species
-	blacklistedSpecies   []*species.Species
-	whitelistedMoves     []*moves.Move
-	blacklistedMoves     []*moves.Move
-	whitelistedAbilities []*abilities.Ability
-	blacklistedAbilities []*abilities.Ability
-	whitelistedItems     []*items.Item
-	blacklistedItems     []*items.Item
+	name                    string
+	statMode                StatMode
+	ppMode                  PPMode
+	format                  Format
+	sameTypeAttackBonus     float64
+	megaEvolutionEnabled    bool
+	zMovesEnabled           bool
+	dynamaxEnabled          bool
+	terastallizationEnabled bool
+	hideOpponentHealth      bool
+	whitelistedSpecies      []*species.Species
+	blacklistedSpecies      []*species.Species
+	whitelistedMoves        []*moves.Move
+	blacklistedMoves        []*moves.Move
+	whitelistedAbilities    []*abilities.Ability
+	blacklistedAbilities    []*abilities.Ability
+	whitelistedItems        []*items.Item
+	blacklistedItems        []*items.Item
 }
 
 // NewRegulation starts a custom Champions-style ruleset with standard STAB.
@@ -102,6 +104,34 @@ func (builder *Builder) EnableZMoves() (updated *Builder) {
 // DisableZMoves disallows Z-Moves under this ruleset.
 func (builder *Builder) DisableZMoves() (updated *Builder) {
 	builder.zMovesEnabled = false
+	updated = builder
+	return
+}
+
+// EnableDynamax records Dynamax as allowed by the format for future resolver support.
+func (builder *Builder) EnableDynamax() (updated *Builder) {
+	builder.dynamaxEnabled = true
+	updated = builder
+	return
+}
+
+// DisableDynamax disallows Dynamax under this ruleset.
+func (builder *Builder) DisableDynamax() (updated *Builder) {
+	builder.dynamaxEnabled = false
+	updated = builder
+	return
+}
+
+// EnableTerastallization records Terastallization as allowed by the format for future resolver support.
+func (builder *Builder) EnableTerastallization() (updated *Builder) {
+	builder.terastallizationEnabled = true
+	updated = builder
+	return
+}
+
+// DisableTerastallization disallows Terastallization under this ruleset.
+func (builder *Builder) DisableTerastallization() (updated *Builder) {
+	builder.terastallizationEnabled = false
 	updated = builder
 	return
 }
@@ -237,10 +267,12 @@ func (builder *Builder) Build() (regulation *Regulation, err error) {
 
 	regulation = &Regulation{
 		name: builder.name, statMode: builder.statMode, ppMode: builder.ppMode, format: cloneFormat(builder.format), sameTypeAttackBonus: builder.sameTypeAttackBonus,
-		megaEvolutionEnabled: builder.megaEvolutionEnabled,
-		zMovesEnabled:        builder.zMovesEnabled,
-		hideOpponentHealth:   builder.hideOpponentHealth,
-		whitelistedSpecies:   whitelistedSpecies, blacklistedSpecies: blacklistedSpecies,
+		megaEvolutionEnabled:    builder.megaEvolutionEnabled,
+		zMovesEnabled:           builder.zMovesEnabled,
+		dynamaxEnabled:          builder.dynamaxEnabled,
+		terastallizationEnabled: builder.terastallizationEnabled,
+		hideOpponentHealth:      builder.hideOpponentHealth,
+		whitelistedSpecies:      whitelistedSpecies, blacklistedSpecies: blacklistedSpecies,
 		whitelistedMoves: whitelistedMoves, blacklistedMoves: blacklistedMoves,
 		whitelistedAbilities: whitelistedAbilities, blacklistedAbilities: blacklistedAbilities,
 		whitelistedItems: whitelistedItems, blacklistedItems: blacklistedItems,

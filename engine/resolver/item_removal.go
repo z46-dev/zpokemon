@@ -15,6 +15,10 @@ func removeHeldItem(pokemon *engine.Pokemon) (item *items.Item) {
 
 	item = pokemon.Item
 	pokemon.Item = nil
+	if pokemon.Ability == abilities.ByID.Multitype && pokemon.Species != nil && pokemon.Species.BaseSpecies != nil {
+		pokemon.Species = pokemon.Species.BaseSpecies
+		pokemon.Types = append(pokemon.Types[:0], pokemon.Species.Types...)
+	}
 	if pokemon.Ability == abilities.ByID.Unburden && !abilitySuppressed(pokemon) {
 		pokemon.UnburdenActive = true
 	}

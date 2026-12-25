@@ -39,3 +39,26 @@ func TestAccuracyAbilityFamiliesCoverConfusionStatusAndAlliedBoosts(t *testing.T
 	result = resolveOneMove(t, attacker, defender, engine.Action{Kind: engine.ActionUseMove, Move: moves.ByID.Rockslide}, fixedRandom{value: 95})
 	assert.Less(t, result.State.Players[1].Team[0].HP, 500)
 }
+
+// TestIlluminateProtectsAccuracyAndIgnoresTargetEvasion verifies both battle effects.
+func TestIlluminateProtectsAccuracyAndIgnoresTargetEvasion(t *testing.T) {
+	var (
+		attacker engine.Pokemon = mechanicPokemon(species.ByID.Bulbasaur, moves.ByID.Tackle, 500, 500, engine.StatSpread{Attack: 100, Speed: 100})
+		defender engine.Pokemon = mechanicPokemon(species.ByID.Squirtle, moves.ByID.Tackle, 500, 500, engine.StatSpread{Defense: 100, Speed: 50})
+		result   engine.Resolution
+	)
+	attacker.Ability = abilities.ByID.Illuminate
+	defender.Stages.Evasion = 6
+	result = resolveOneMove(t, attacker, defender, engine.Action{Kind: engine.ActionUseMove, Move: moves.ByID.Tackle}, fixedRandom{value: 99})
+	assert.Less(t, result.State.Players[1].Team[0].HP, 500)
+
+	attacker.Volatile.GastroAcid = true
+	result = resolveOneMove(t, attacker, defender, engine.Action{Kind: engine.ActionUseMove, Move: moves.ByID.Tackle}, fixedRandom{value: 99})
+	assert.Equal(t, 500, result.State.Players[1].Team[0].HP)
+
+	attacker = mechanicPokemon(species.ByID.Bulbasaur, moves.ByID.Sandattack, 500, 500, engine.StatSpread{Attack: 100, Speed: 100})
+	defender = mechanicPokemon(species.ByID.Squirtle, moves.ByID.Tackle, 500, 500, engine.StatSpread{Defense: 100, Speed: 50})
+	defender.Ability = abilities.ByID.Illuminate
+	result = resolveOneMove(t, attacker, defender, engine.Action{Kind: engine.ActionUseMove, Move: moves.ByID.Sandattack}, fixedRandom{})
+	assert.Equal(t, 0, result.State.Players[1].Team[0].Stages.Accuracy)
+}
