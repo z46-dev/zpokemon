@@ -4,10 +4,12 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/z46-dev/zpokemon/dex/abilities"
 	"github.com/z46-dev/zpokemon/dex/items"
 	"github.com/z46-dev/zpokemon/dex/moves"
 	"github.com/z46-dev/zpokemon/dex/natures"
 	"github.com/z46-dev/zpokemon/dex/species"
+	"github.com/z46-dev/zpokemon/dex/types"
 	"github.com/z46-dev/zpokemon/regulation"
 )
 
@@ -17,6 +19,7 @@ func TestCalculateTraditionalStats(t *testing.T) {
 		stats StatSpread
 		err   error
 	)
+
 	stats, err = CalculateStats(species.ByID.Garchomp, 78, natures.ByName.Adamant,
 		StatSpread{HP: 74, Attack: 190, Defense: 91, SpecialAttack: 48, SpecialDefense: 84, Speed: 23},
 		StatSpread{HP: 24, Attack: 12, Defense: 30, SpecialAttack: 16, SpecialDefense: 23, Speed: 5},
@@ -57,6 +60,12 @@ func TestCreatePokemonAppliesRequiredHeldItemForm(t *testing.T) {
 	pokemon, err = createPokemon(PokemonConfig{Species: species.ByID.Ogerpon, Moves: []*moves.Move{moves.ByID.Tackle}, Item: items.ByID.Cornerstonemask, Level: 50}, StatModeTraditional, regulation.PPModeTraditional)
 	assert.NoError(t, err)
 	assert.Equal(t, species.ByID.Ogerponcornerstone, pokemon.Species)
+
+	pokemon, err = createPokemon(PokemonConfig{Species: species.ByID.Arceus, Moves: []*moves.Move{moves.ByID.Hydropump}, Item: items.ByID.Splashplate, Level: 50}, StatModeTraditional, regulation.PPModeTraditional)
+	assert.NoError(t, err)
+	assert.Equal(t, species.ByID.Arceuswater, pokemon.Species)
+	assert.Equal(t, []types.Type{types.Water}, pokemon.Types)
+	assert.Equal(t, abilities.ByID.Multitype, pokemon.Ability)
 }
 
 // TestCalculateChampionsStats checks stat points, alignment, and HP calculation.

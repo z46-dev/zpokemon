@@ -54,6 +54,7 @@ func (resolver *Resolver) applyMajorStatus(state *engine.StateSnapshot, target *
 
 	var context effectContext = effectContext{state: state, pokemon: target, target: targetRef, status: status, events: events}
 	dispatchEffects(effectStatusApplied, &context)
+	resolver.applySynchronize(state, target, targetRef, status, action, events)
 	return
 }
 

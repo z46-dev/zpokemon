@@ -20,7 +20,7 @@ func main() {
 // run builds the battle screen and starts the interactive application.
 func run() (err error) {
 	var game *terminalBattle
-	if game, err = newTerminalBattle(); err != nil {
+	if game, err = newRandomTerminalBattle(); err != nil {
 		return
 	}
 
@@ -40,6 +40,11 @@ func run() (err error) {
 	})
 
 	err = game.app.Run()
+	if len(game.history) > 0 {
+		fmt.Fprintln(os.Stdout, "\nBattle history:")
+		fmt.Fprintln(os.Stdout, joinLines(game.history))
+	}
+
 	return
 }
 

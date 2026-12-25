@@ -2,8 +2,11 @@ package engine
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
+	"github.com/z46-dev/zpokemon/dex/abilities"
+	"github.com/z46-dev/zpokemon/dex/items"
 	"github.com/z46-dev/zpokemon/dex/moves"
 	"github.com/z46-dev/zpokemon/dex/natures"
 	"github.com/z46-dev/zpokemon/dex/species"
@@ -170,7 +173,7 @@ func createPokemon(build PokemonConfig, mode StatMode, ppMode regulation.PPMode)
 	var speciesData *species.Species = build.Species
 	if build.Item != nil {
 		for _, form := range build.Species.OtherFormes {
-			if form.RequiredItem == build.Item && !strings.Contains(form.Forme, "Mega") && !strings.Contains(form.Forme, "Tera") && form.Forme != "Ultra" {
+			if formUsesHeldItem(form, build.Item, build.Ability) && !strings.Contains(form.Forme, "Mega") && !strings.Contains(form.Forme, "Tera") && form.Forme != "Ultra" {
 				speciesData = form
 				break
 			}
@@ -237,6 +240,29 @@ func createPokemon(build PokemonConfig, mode StatMode, ppMode regulation.PPMode)
 
 	if pokemon.Ability == nil {
 		pokemon.Ability = speciesData.Abilities.Primary
+	}
+
+	return
+}
+
+// formUsesHeldItem matches direct required items and Multitype's alternate Arceus items.
+func formUsesHeldItem(form *species.Species, item *items.Item, selectedAbility *abilities.Ability) (matches bool) {
+	if form == nil || item == nil {
+		return
+	}
+
+	if form.RequiredItem == item {
+		matches = true
+		return
+	}
+
+	if form.Abilities.Primary != abilities.ByID.Multitype || selectedAbility != nil && selectedAbility != abilities.ByID.Multitype {
+		return
+	}
+
+	if slices.Contains(form.RequiredItems, item) {
+		matches = true
+		return
 	}
 
 	return

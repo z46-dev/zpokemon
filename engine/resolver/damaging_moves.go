@@ -25,6 +25,7 @@ func (resolver *Resolver) applyDamagingMove(state *engine.StateSnapshot, actor, 
 		hitsLanded     int
 		wasCritical    bool
 		superEffective bool
+		effectiveness  float64
 		initialHP      int = defender.HP
 	)
 
@@ -40,6 +41,10 @@ func (resolver *Resolver) applyDamagingMove(state *engine.StateSnapshot, actor, 
 		}
 
 		wasCritical = wasCritical || critical
+		if hit == 0 {
+			effectiveness = multiplier
+		}
+
 		superEffective = superEffective || multiplier > 1
 		if multiplier == 0 {
 			if hit == 0 {
@@ -106,7 +111,7 @@ func (resolver *Resolver) applyDamagingMove(state *engine.StateSnapshot, actor, 
 	*events = append(*events, engine.Event{
 		Kind: engine.EventMoveUsed, PlayerID: action.PlayerID, PokemonIndex: action.Actor.TeamIndex,
 		Actor: action.Actor, Move: move, Target: &target, Amount: totalDamage, HitCount: hitsLanded,
-		Critical: wasCritical,
+		Critical: wasCritical, Effectiveness: effectiveness,
 	})
 
 	applyPostHitItem(state, defender, target, move, hpDamage, superEffective, events)
@@ -123,7 +128,8 @@ func (resolver *Resolver) applyDamagingMove(state *engine.StateSnapshot, actor, 
 	if totalDamage > 0 && moveMakesContact(actor, move) && !contactEffectsSuppressed(actor) && defender.Item == items.ByID.Rockyhelmet && !itemSuppressed(defender) {
 		var recoil int = min(max(1, actor.MaxHP/6), actor.HP)
 		actor.HP -= recoil
-		*events = append(*events, engine.Event{Kind: engine.EventRecoilDamage, Actor: target, Move: move, Target: &action.Actor, Amount: recoil})
+		*events = append(*events, engine.Event{Kind: engine.EventRecoilDamage, Actor: target, Move: move, Target: &action.Actor, Amount: recoil, Item: defender.Item})
+
 		if actor.HP == 0 {
 			*events = append(*events, engine.Event{Kind: engine.EventPokemonFainted, Actor: action.Actor, Target: &action.Actor})
 		}
@@ -144,7 +150,7 @@ func (resolver *Resolver) applyDamagingMove(state *engine.StateSnapshot, actor, 
 		actor.HP -= recoil
 
 		var consumed *items.Item = removeHeldItem(defender)
-		*events = append(*events, engine.Event{Kind: engine.EventRecoilDamage, Actor: target, Move: move, Target: &action.Actor, Amount: recoil})
+		*events = append(*events, engine.Event{Kind: engine.EventRecoilDamage, Actor: target, Move: move, Target: &action.Actor, Amount: recoil, Item: defender.Item})
 		*events = append(*events, engine.Event{Kind: engine.EventItemConsumed, Actor: target, Target: &target, Item: consumed})
 		if actor.HP == 0 {
 			*events = append(*events, engine.Event{Kind: engine.EventPokemonFainted, Actor: action.Actor, Target: &action.Actor})
@@ -164,7 +170,8 @@ func (resolver *Resolver) applyDamagingMove(state *engine.StateSnapshot, actor, 
 	if totalDamage > 0 && actor.Item == items.ByID.Lifeorb && (actor.Ability != abilities.ByID.Magicguard || abilitySuppressed(actor)) {
 		var recoil int = min(max(1, actor.MaxHP/10), actor.HP)
 		actor.HP -= recoil
-		*events = append(*events, engine.Event{Kind: engine.EventRecoilDamage, Actor: action.Actor, Move: move, Target: &action.Actor, Amount: recoil})
+		*events = append(*events, engine.Event{Kind: engine.EventRecoilDamage, Actor: action.Actor, Move: move, Target: &action.Actor, Amount: recoil, Item: actor.Item})
+
 		if actor.HP == 0 {
 			*events = append(*events, engine.Event{Kind: engine.EventPokemonFainted, Actor: action.Actor, Target: &action.Actor})
 		}

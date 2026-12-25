@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/z46-dev/zpokemon/dex/abilities"
+	"github.com/z46-dev/zpokemon/dex/items"
 	"github.com/z46-dev/zpokemon/dex/moves"
 	"github.com/z46-dev/zpokemon/engine"
 )
@@ -210,6 +211,19 @@ func applySwitchInEffects(state *engine.StateSnapshot, target engine.PokemonTarg
 	}
 
 	dispatchEffects(effectSwitchIn, &context)
+	if pokemon.Item == items.ByID.Berserkgene {
+		if applied := applyStatStages(pokemon, moves.StatStages{Attack: 2}); applied.Attack != 0 {
+			*events = append(*events, engine.Event{Kind: engine.EventStatStagesChanged, Actor: target, Target: &target, Stages: applied})
+		}
+
+		if pokemon.ConfusionTurns == 0 {
+			pokemon.ConfusionTurns = 255
+			*events = append(*events, engine.Event{Kind: engine.EventVolatileChanged, Actor: target, Target: &target, Volatile: moves.VolatileConfusion, VolatileActive: true})
+		}
+
+		var consumed *items.Item = removeHeldItem(pokemon)
+		*events = append(*events, engine.Event{Kind: engine.EventItemConsumed, Actor: target, Target: &target, Item: consumed})
+	}
 }
 
 // hasLivingReplacement reports whether the user's side can fill its slot after Lunar Dance.
@@ -226,11 +240,8 @@ func hasLivingReplacement(state *engine.StateSnapshot, actor engine.PokemonTarge
 			}
 
 			var active bool
-			for _, activeIndex := range player.ActiveIndices {
-				if activeIndex == teamIndex {
-					active = true
-					break
-				}
+			if slices.Contains(player.ActiveIndices, teamIndex) {
+				active = true
 			}
 
 			if !active {

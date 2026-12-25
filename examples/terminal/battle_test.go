@@ -82,6 +82,80 @@ func TestTerminalBattleRefreshAndChoice(t *testing.T) {
 	assert.Contains(t, game.eventView.GetText(true), "Turn 1")
 }
 
+// TestShowcaseRostersAreValidAndRandomizedAsDistinctThreeMemberTeams verifies the full preset pool.
+func TestShowcaseRostersAreValidAndRandomizedAsDistinctThreeMemberTeams(t *testing.T) {
+	var teams []demoTeam = demoTeams()
+	assert.Len(t, teams, 10)
+
+	for teamIndex, team := range teams {
+		assert.Len(t, team.Pokemon, 3, team.Name)
+		for _, pokemon := range team.Pokemon {
+			for _, move := range pokemon.Moves {
+				assert.True(t, supportedMenuMove(move), "%s includes unavailable move %s on %s", team.Name, move.Name, pokemon.Species.Name)
+			}
+		}
+
+		var (
+			battle *engine.Battle
+			err    error
+		)
+
+		battle, err = newBattleWithTeams(team, teams[(teamIndex+1)%len(teams)])
+		assert.NoError(t, err, team.Name)
+		if battle != nil {
+			assert.True(t, battle.Regulation().MegaEvolutionEnabled())
+			assert.True(t, battle.Regulation().ZMovesEnabled())
+			assert.True(t, battle.Regulation().DynamaxEnabled())
+			assert.True(t, battle.Regulation().TerastallizationEnabled())
+
+			var view engine.PlayerView
+			view, err = battle.ViewFor(playerID)
+			assert.NoError(t, err, team.Name)
+			if assert.Len(t, view.Requests, 1, team.Name) {
+				assert.Len(t, view.Requests[0].Moves, 4, team.Name)
+			}
+		}
+	}
+
+	var (
+		playerTeam, trainerTeam demoTeam
+		err                     error
+	)
+
+	playerTeam, trainerTeam, err = randomDemoTeams()
+	assert.NoError(t, err)
+	assert.NotEqual(t, playerTeam.Name, trainerTeam.Name)
+}
+
+// TestBattleMenuExplainsChoiceLockAndRemainingPP checks move restrictions stay visible.
+func TestBattleMenuExplainsChoiceLockAndRemainingPP(t *testing.T) {
+	var game terminalBattle
+	game.choices = tview.NewList().ShowSecondaryText(false)
+	game.request = engine.ActionRequest{
+		Active: engine.Pokemon{
+			Item:             items.ByID.Choicespecs,
+			ChoiceLockedMove: moves.ByID.Hydropump,
+			Moves:            []*moves.Move{moves.ByID.Hydropump, moves.ByID.Icebeam},
+			PP:               []engine.MovePP{{Current: 3, Maximum: 8}, {Current: 0, Maximum: 8}},
+		},
+		Moves: []*moves.Move{moves.ByID.Hydropump},
+		Options: []engine.MoveOption{{
+			Move: moves.ByID.Hydropump,
+			PP:   engine.MovePP{Current: 3, Maximum: 8},
+		}},
+	}
+
+	game.view.Opponents = []engine.ParticipantView{{Team: []engine.PokemonView{{Species: species.ByID.Charizard, Active: true, Health: engine.HealthReading{Value: 100, Maximum: 100}}}}}
+	game.showBattleOptions()
+
+	var moveChoice string
+	moveChoice, _ = game.choices.GetItemText(0)
+	assert.Contains(t, game.choices.GetTitle(), "Choice locked to Hydro Pump")
+	assert.Contains(t, moveChoice, "PP 3/8")
+	moveChoice, _ = game.choices.GetItemText(1)
+	assert.Contains(t, moveChoice, "Ice Beam · no PP (0/8)")
+}
+
 // TestTerminalZMoveSelectionShowsOnlyPoweredCompatibleMoves checks the Z toggle changes move choices.
 func TestTerminalZMoveSelectionShowsOnlyPoweredCompatibleMoves(t *testing.T) {
 	var game terminalBattle
@@ -92,6 +166,7 @@ func TestTerminalZMoveSelectionShowsOnlyPoweredCompatibleMoves(t *testing.T) {
 		CanUseZMove:   true,
 		CanMegaEvolve: false,
 	}
+
 	game.view.Opponents = []engine.ParticipantView{{Team: []engine.PokemonView{{Species: species.ByID.Charizard, Active: true, Health: engine.HealthReading{Value: 100, Maximum: 100}}}}}
 	game.showBattleOptions()
 	game.choices.GetItemSelectedFunc(0)()
@@ -103,7 +178,7 @@ func TestTerminalZMoveSelectionShowsOnlyPoweredCompatibleMoves(t *testing.T) {
 		options = append(options, option)
 	}
 
-	assert.Contains(t, options, "Hydro Vortex · Water · 185 power · 80% acc · 2×")
+	assert.Contains(t, options, "Hydro Vortex · Water · 185 power · always hits · 2×")
 	assert.NotContains(t, options, "Psychic · Psychic · 90 power · 100% acc · 1×")
 	assert.Contains(t, options, "Z-Protect · status · always hits · priority +4")
 }
@@ -117,6 +192,30 @@ func TestTerminalBattleLogAddsOneSeparatorPerTurn(t *testing.T) {
 	game.appendTurnSeparator(2)
 
 	assert.Equal(t, []string{"────── Turn 1 ──────", "First turn action", "────── Turn 2 ──────"}, game.log)
+}
+
+// TestTerminalKeepsCompleteConsoleHistoryPastTheVisibleLogLimit checks longer matches retain all lines.
+func TestTerminalKeepsCompleteConsoleHistoryPastTheVisibleLogLimit(t *testing.T) {
+	var game terminalBattle
+	for range 100 {
+		game.appendLog("battle event")
+	}
+
+	assert.Len(t, game.log, 80)
+	assert.Len(t, game.history, 100)
+}
+
+// TestTerminalLogNamesLifeOrbInsteadOfCallingItsDamageRecoil checks the damage cause text.
+func TestTerminalLogNamesLifeOrbInsteadOfCallingItsDamageRecoil(t *testing.T) {
+	var actor engine.PokemonTarget = engine.PokemonTarget{SideID: "red", PlayerID: playerID, TeamIndex: 0}
+	var view engine.PlayerView = engine.PlayerView{
+		Player: engine.ParticipantView{ID: playerID, Name: "You", Team: []engine.PokemonView{{Species: species.ByID.Meowscarada}}},
+	}
+	var event engine.EventView = engine.EventView{
+		Kind: engine.EventRecoilDamage, Actor: actor, Target: &actor, Move: moves.ByID.Uturn, Amount: 50, Item: items.ByID.Lifeorb,
+	}
+
+	assert.Equal(t, "Meowscarada took 50 damage from Life Orb", formatEvent(view, event))
 }
 
 // TestTerminalBattleLogsFreshResolutionEventsWithinSameTurn verifies replacements do not hide the next move event.

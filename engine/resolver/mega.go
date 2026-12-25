@@ -6,7 +6,32 @@ import (
 	"github.com/z46-dev/zpokemon/engine"
 )
 
-// megaEvolve changes the combatant to its stone-linked form before its move.
+// applyMegaEvolutions resolves every chosen Mega Evolution before move ordering.
+func (resolver *Resolver) applyMegaEvolutions(state *engine.StateSnapshot, actions []engine.PlayerAction, events *[]engine.Event) (err error) {
+	for _, action := range actions {
+		if !action.Action.MegaEvolve {
+			continue
+		}
+
+		if action.Action.Kind != engine.ActionUseMove || action.Action.Move == nil {
+			err = fmt.Errorf("Mega Evolution requires a move action")
+			return
+		}
+
+		var pokemon *engine.Pokemon
+		if pokemon, err = activePokemon(state, action.Actor); err != nil {
+			return
+		}
+
+		if err = resolver.megaEvolve(state, pokemon, action.Actor, events); err != nil {
+			return
+		}
+	}
+
+	return
+}
+
+// megaEvolve changes the combatant to its stone-linked form before the turn's moves.
 func (resolver *Resolver) megaEvolve(state *engine.StateSnapshot, pokemon *engine.Pokemon, target engine.PokemonTarget, events *[]engine.Event) (err error) {
 	if !resolver.rules.MegaEvolutionEnabled() {
 		err = fmt.Errorf("Mega Evolution is disabled by regulation")

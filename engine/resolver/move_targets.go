@@ -12,9 +12,15 @@ import (
 
 // resolveMoveTargets applies the selected move to each target and handles its turn-ending effects.
 func (resolver *Resolver) resolveMoveTargets(state *engine.StateSnapshot, actor *engine.Pokemon, action engine.PlayerAction, targets []engine.PokemonTarget, move *moves.Move, events *[]engine.Event) (pivot bool, err error) {
-	var eventStart int = len(*events)
+	var (
+		eventStart   int         = len(*events)
+		originalMove *moves.Move = move
+	)
 
 	for _, target := range targets {
+		move = originalMove
+		action.Action.Move = originalMove
+
 		var defender *engine.Pokemon
 		if defender, err = activePokemon(state, target); err != nil {
 			return
@@ -81,6 +87,7 @@ func (resolver *Resolver) resolveMoveTargets(state *engine.StateSnapshot, actor 
 			if action.Action.UseZMove && move.Category != moves.CategoryStatus {
 				var protectedMove moves.Move = *move
 				protectedMove.BasePower = max(1, move.BasePower/4)
+
 				var protectedAction engine.PlayerAction = action
 				protectedAction.Action.Move = &protectedMove
 				defender.Protecting = false
@@ -99,6 +106,17 @@ func (resolver *Resolver) resolveMoveTargets(state *engine.StateSnapshot, actor 
 			}
 
 			continue
+		}
+
+		if move == moves.ByID.Judgment && actor.Item == items.ByID.Legendplate && actor.Ability == abilities.ByID.Multitype && !abilitySuppressed(actor) {
+			if judgmentType, found := legendPlateJudgmentType(defender); found {
+				var transformedMove moves.Move = *move
+				transformedMove.Type = judgmentType
+				move = &transformedMove
+				action.Action.Move = move
+				actor.Types = []types.Type{judgmentType}
+				*events = append(*events, engine.Event{Kind: engine.EventPokemonTypeChanged, Actor: action.Actor, Target: &action.Actor, Move: moves.ByID.Judgment, Types: []types.Type{judgmentType}})
+			}
 		}
 
 		if target != action.Actor && !move.AlwaysHits {

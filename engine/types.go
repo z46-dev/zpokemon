@@ -228,6 +228,7 @@ type Event struct {
 	Amount         int
 	HitCount       int
 	Critical       bool
+	Effectiveness  float64
 	Status         moves.Status
 	Volatile       moves.VolatileStatus
 	VolatileActive bool
@@ -237,6 +238,7 @@ type Event struct {
 	Terrain        moves.Terrain
 	WeatherChanged bool
 	TerrainChanged bool
+	Types          []types.Type
 }
 
 // Resolution is the complete state and event output of resolving one turn.
@@ -356,6 +358,7 @@ const (
 	EventRecoilDamage         EventKind  = "recoil-damage"
 	EventPPChanged            EventKind  = "pp-changed"
 	EventItemConsumed         EventKind  = "item-consumed"
+	EventPokemonTypeChanged   EventKind  = "pokemon-type-changed"
 	EventItemRemoved          EventKind  = "item-removed"
 	EventItemRestored         EventKind  = "item-restored"
 	EventFieldChanged         EventKind  = "field-changed"

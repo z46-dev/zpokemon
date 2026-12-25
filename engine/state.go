@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/z46-dev/zpokemon/dex/moves"
+	"github.com/z46-dev/zpokemon/dex/types"
 )
 
 // Snapshot returns a detached view of the current battle state and phase.
@@ -154,6 +155,8 @@ func cloneEvents(events []Event) (copies []Event) {
 			var target PokemonTarget = *event.Target
 			copies[index].Target = &target
 		}
+
+		copies[index].Types = append([]types.Type(nil), event.Types...)
 	}
 
 	return

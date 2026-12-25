@@ -34,9 +34,11 @@ func (resolver *Resolver) applyZMove(state *engine.StateSnapshot, actor *engine.
 		poweredMove.Name = actor.Item.ZMove.Name
 		poweredMove.BasePower = actor.Item.ZMove.BasePower
 		poweredMove.Effects = actor.Item.ZMove.Effects
+		poweredMove.AlwaysHits = true
 	} else {
 		poweredMove.Name = engine.ZMoveForType(actor.Item.ZMoveType).Name
 		poweredMove.BasePower = zMoveBasePower(move.BasePower)
+		poweredMove.AlwaysHits = true
 	}
 
 	poweredMove.Flags = move.Flags

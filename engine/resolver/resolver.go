@@ -37,6 +37,10 @@ func (resolver *Resolver) Resolve(state engine.StateSnapshot, actions []engine.P
 		return
 	}
 
+	if err = resolver.applyMegaEvolutions(&resolution.State, actions, &resolution.Events); err != nil {
+		return
+	}
+
 	for _, action := range actions {
 		if action.Action.Kind == engine.ActionUseMove {
 			if action.Action.Target != nil {

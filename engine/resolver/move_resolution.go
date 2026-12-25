@@ -21,6 +21,7 @@ func (resolver *Resolver) resolveMove(state *engine.StateSnapshot, action engine
 		*events = append(*events, eventFor(engine.EventMoveFailed, action, nil, 0))
 		return
 	}
+
 	if actor.Species == nil || action.Action.Move == nil {
 		err = fmt.Errorf("move actor and move are required")
 		return
@@ -35,12 +36,6 @@ func (resolver *Resolver) resolveMove(state *engine.StateSnapshot, action engine
 		}
 
 		actor.TruantLoafing = true
-	}
-
-	if action.Action.MegaEvolve {
-		if err = resolver.megaEvolve(state, actor, action.Actor, events); err != nil {
-			return
-		}
 	}
 
 	if actor.ChoiceLockedMove != nil && actor.ChoiceLockedMove != action.Action.Move && choiceLockActive(actor) {

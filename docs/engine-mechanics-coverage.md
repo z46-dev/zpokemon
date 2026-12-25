@@ -50,13 +50,13 @@ Z-Crystals remain battle-scope entries.
 
 | Catalog | Entries | Implemented | Non-battle | Data only | Manifest |
 | --- | ---: | ---: | ---: | ---: | --- |
-| Abilities | 322 | 220 | 1 | 101 | [ability-coverage.csv](ability-coverage.csv) |
-| Items | 587 | 533 | 52 | 2 | [item-coverage.csv](item-coverage.csv) |
+| Abilities | 322 | 226 | 3 | 93 | [ability-coverage.csv](ability-coverage.csv) |
+| Items | 587 | 535 | 52 | 0 | [item-coverage.csv](item-coverage.csv) |
 
 | Feature family | Status | Coverage / known limits |
 | --- | --- | --- |
 | Abilities | Partial | Shared handlers cover status defenses and recovery, Grass-type ally protection, status immunity bypass, status-move blocking, type absorption, damage and defensive modifiers, residual effects, field-dependent Speed, weather evasion, accuracy and ally accuracy, secondary-effect probability, critical hits, survival, weather suppression, auras, doubles damage support and protection, effectiveness and critical modifiers, type conversion, Protean/Libero typing, stat-drop protection and reactions, Arena Trap, Shadow Tag, Magnet Pull, Damp, Bulletproof, and Aftermath. Many ability interactions remain. See the ability manifest and focused resolver tests. |
-| Items | Partial | 533 battle-scope entries have at least one tested runtime behavior and two battle-scope entries remain data only; 52 entries are classified non-battle. The 282 Fling-capable entries use generated typed power/status/volatile metadata through one shared path. All 35 Z-Crystals have typed status and damaging Z-Move paths, including status-move redirection. Shared handlers cover type boosters, gems, resistance and threshold berries, status berries, stat-drop and secondary-effect protection, multi-hit, trapping protection, choice/damage/accuracy items, weather-duration items, survival, residuals, and PP recovery. Mega Stones drive opt-in Mega Evolution; required-item Origin/Primal, Drive, Memory, mask, and Crowned forms are calculated from linked species data. Many held effects and interactions remain. See the item manifest and focused resolver tests. |
+| Items | Partial | All 535 battle-scope entries have at least one tested runtime behavior; 52 entries are classified non-battle. The 282 Fling-capable entries use generated typed power/status/volatile metadata through one shared path. All 35 Z-Crystals have typed status and damaging Z-Move paths, including status-move redirection. Shared handlers cover type boosters, gems, resistance and threshold berries, status berries, stat-drop and secondary-effect protection, multi-hit, trapping protection, choice/damage/accuracy items, weather-duration items, survival, residuals, and PP recovery. Mega Stones drive opt-in Mega Evolution; required-item Origin/Primal, Drive, Memory, mask, and Crowned forms are calculated from linked species data. Interaction and parity audits remain. See the item manifest and focused resolver tests. |
 | Ability/item suppression and interaction ordering | Partial | Gastro Acid and Embargo suppression are handled for registered effects; broader suppression and ordering rules remain. |
 
 The first status-effect batch uses shared hooks for major-status immunity,
@@ -64,14 +64,20 @@ confusion immunity, major-status berries, and confusion berries. Focused cases
 cover each immunity family and each targeted status berry, plus Lum, Persim, and
 Embargo suppression in `engine/resolver/status_ability_item_test.go`.
 
-The current catalog pass has at least one tested runtime behavior for 220 of
-321 battle-scope abilities (68.5%). Of 535 battle-scope items, 533 have their
-tracked behavior implemented (99.6%), and two remain data only. Fling behavior
+The current catalog pass has at least one tested runtime behavior for 226 of
+319 battle-scope abilities (70.8%). All 535 battle-scope items have a tracked
+runtime implementation (100%). This is catalog-row coverage; interaction and
+cross-generation parity audits remain. Fling behavior
 is complete for the 282 catalog entries with Fling metadata; this does not
 imply each item's separate held
 effect or every cross-generation interaction is complete. Knock Off removes
 eligible held items, receives its held-item power boost, and respects Sticky
 Hold and generated unremovable-item metadata.
+
+Merciless guarantees critical hits against poisoned targets, and Illuminate
+ignores opponents' Evasion stages while preventing allied Accuracy drops. Honey
+Gather and Run Away are classified as outside trainer-battle scope. Synchronize
+reflects burn, poison, toxic poison, and paralysis from opposing status effects.
 
 Mega Evolution is a once-per-side, player-selected action and updates the
 combatant's linked form stats, types, and ability before its move. Z-Moves use

@@ -14,6 +14,8 @@ type Status string
 // VolatileStatus identifies a temporary move effect attached to a combatant.
 type VolatileStatus string
 
+const VolatileBaddreams VolatileStatus = "baddreams"
+
 // ZMoveEffect identifies a secondary effect granted when a status move is Z-Powered.
 type ZMoveEffect string
 

@@ -6,6 +6,7 @@ import (
 	"github.com/z46-dev/zpokemon/dex/items"
 	"github.com/z46-dev/zpokemon/dex/moves"
 	"github.com/z46-dev/zpokemon/dex/species"
+	"github.com/z46-dev/zpokemon/dex/types"
 )
 
 // HealthUnit identifies the scale used by a player-facing health reading.
@@ -62,11 +63,14 @@ type EventView struct {
 	VolatileActive bool
 	Stages         moves.StatStages
 	Amount         int
+	Critical       bool
+	Effectiveness  float64
 	Item           *items.Item
 	Weather        moves.Weather
 	Terrain        moves.Terrain
 	WeatherChanged bool
 	TerrainChanged bool
+	Types          []types.Type
 }
 
 // FieldView exposes field conditions without setter priority or source internals.
@@ -158,7 +162,7 @@ func (battle *Battle) viewForLocked(playerID string) (view PlayerView, err error
 				continue
 			}
 
-			view.Events = append(view.Events, EventView{Kind: event.Kind, Actor: event.Actor, Move: event.Move, Target: cloneTarget(event.Target), Status: event.Status, Volatile: event.Volatile, VolatileActive: event.VolatileActive, Stages: event.Stages, Amount: event.Amount, Item: event.Item, Weather: event.Weather, Terrain: event.Terrain, WeatherChanged: event.WeatherChanged, TerrainChanged: event.TerrainChanged})
+			view.Events = append(view.Events, EventView{Kind: event.Kind, Actor: event.Actor, Move: event.Move, Target: cloneTarget(event.Target), Status: event.Status, Volatile: event.Volatile, VolatileActive: event.VolatileActive, Stages: event.Stages, Amount: event.Amount, Critical: event.Critical, Effectiveness: event.Effectiveness, Item: event.Item, Weather: event.Weather, Terrain: event.Terrain, WeatherChanged: event.WeatherChanged, TerrainChanged: event.TerrainChanged, Types: append([]types.Type(nil), event.Types...)})
 		}
 	}
 

@@ -37,23 +37,56 @@ type terminalBattle struct {
 	loggedEventPrefix     []engine.EventView
 	stopClock             chan struct{}
 	log                   []string
+	history               []string
 }
 
 // newBattle creates the preset three-on-three singles battle.
 func newBattle() (battle *engine.Battle, err error) {
+	var teams []demoTeam = demoTeams()
+	battle, err = newBattleWithTeams(teams[0], teams[1])
+	return
+}
+
+// newBattleWithTeams creates the modified Champions 3v3 showcase using two selected rosters.
+func newBattleWithTeams(playerTeam demoTeam, trainerTeam demoTeam) (battle *engine.Battle, err error) {
 	var rules *regulation.Regulation
-	if rules, err = regulation.NewRegulation().SetName("Mechanics Demo Singles").EnableMegaEvolution().EnableZMoves().SetHideOpponentHealth(true).Build(); err != nil {
+	if rules, err = regulation.NewRegulation().SetName("Modified Champions 3v3 Showcase").EnableMegaEvolution().EnableZMoves().EnableDynamax().EnableTerastallization().SetHideOpponentHealth(true).Build(); err != nil {
 		return
 	}
+
 	battle, err = engine.NewBattle(engine.Config{
 		Regulation: rules,
 		Resolver:   resolver.New(rules),
 		Players: []engine.PlayerConfig{
-			{ID: playerID, Name: "You", Team: playerTeam()},
-			{ID: aiID, Name: "Trainer", Team: aiTeam()},
+			{ID: playerID, Name: "You", Team: playerTeam.Pokemon},
+			{ID: aiID, Name: trainerTeam.Name, Team: trainerTeam.Pokemon},
 		},
 	})
 
+	return
+}
+
+// newRandomTerminalBattle starts an interactive match with two distinct random rosters.
+func newRandomTerminalBattle() (game *terminalBattle, err error) {
+	var (
+		playerTeam  demoTeam
+		trainerTeam demoTeam
+		battle      *engine.Battle
+	)
+
+	if playerTeam, trainerTeam, err = randomDemoTeams(); err != nil {
+		return
+	}
+
+	if battle, err = newBattleWithTeams(playerTeam, trainerTeam); err != nil {
+		return
+	}
+
+	game = &terminalBattle{app: tview.NewApplication()}
+	game.battle = battle
+	game.hideOpponentHealth = battle.Regulation().HidesOpponentHealth()
+	game.buildLayout()
+	game.app.SetTitle(fmt.Sprintf("zpokemon · %s vs %s", playerTeam.Name, trainerTeam.Name))
 	return
 }
 
@@ -262,7 +295,7 @@ func sameEventPrefix(prefix, events []engine.EventView) (same bool) {
 
 // sameEventView compares the public fields needed to identify a previously logged event.
 func sameEventView(first, second engine.EventView) (same bool) {
-	same = first.Kind == second.Kind && first.Actor == second.Actor && first.Move == second.Move && first.Status == second.Status && first.Volatile == second.Volatile && first.VolatileActive == second.VolatileActive && first.Stages == second.Stages
+	same = first.Kind == second.Kind && first.Actor == second.Actor && first.Move == second.Move && first.Status == second.Status && first.Volatile == second.Volatile && first.VolatileActive == second.VolatileActive && first.Stages == second.Stages && first.Critical == second.Critical && first.Effectiveness == second.Effectiveness
 	if !same {
 		return
 	}
@@ -303,6 +336,7 @@ func (game *terminalBattle) logOutcome(view engine.PlayerView) {
 
 // appendLog keeps a bounded event history visible in the terminal panel.
 func (game *terminalBattle) appendLog(line string) {
+	game.history = append(game.history, line)
 	game.log = append(game.log, line)
 	if len(game.log) > 80 {
 		game.log = append([]string(nil), game.log[len(game.log)-80:]...)
