@@ -59,12 +59,11 @@ type (
 	}
 
 	generatedMove struct {
-		ID           string
-		Data         moveData
-		Accuracy     int
-		AlwaysHits   bool
-		Effects      dexmoves.MoveEffects
-		ShowdownData json.RawMessage
+		ID         string
+		Data       moveData
+		Accuracy   int
+		AlwaysHits bool
+		Effects    dexmoves.MoveEffects
 	}
 )
 
@@ -146,7 +145,7 @@ func decodeMoves(source map[string]json.RawMessage) (moves []generatedMove, err 
 			return
 		}
 
-		generated.ID, generated.Data, generated.ShowdownData = id, item, bytes.TrimSpace(source[id])
+		generated.ID, generated.Data = id, item
 		if generated.Effects, err = decodeEffects(item); err != nil {
 			err = fmt.Errorf("decode effects for move %q: %w", id, err)
 			return

@@ -4,4 +4,4 @@
 
 Source: <https://play.pokemonshowdown.com/data/pokedex.json>
 
-The generated Go records expose common fields directly and preserve every source field in `Species.ShowdownData`. The JSON is only generator input and is not read at runtime. Run `go generate ./dex/species` after changing it to refresh the checked-in Go lookup tables.
+The generated Go records expose typed fields used by the library. Other source fields remain in this JSON generator input and are not duplicated in the published Go catalog. Run `go generate ./dex/species` after changing it to refresh the checked-in Go lookup tables.

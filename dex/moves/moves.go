@@ -2,7 +2,6 @@
 package moves
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -121,23 +120,22 @@ type Target string
 
 // Move contains commonly used battle data and the complete Showdown source record.
 type Move struct {
-	ID               string          `json:"id"`
-	Number           int             `json:"number"`
-	Name             string          `json:"name"`
-	Type             types.Type      `json:"type"`
-	Category         Category        `json:"category"`
-	BasePower        int             `json:"basePower"`
-	Accuracy         int             `json:"accuracy"`
-	AlwaysHits       bool            `json:"alwaysHits,omitempty"`
-	PP               int             `json:"pp"`
-	Priority         int             `json:"priority"`
-	CritRatio        int             `json:"critRatio,omitempty"`
-	Target           Target          `json:"target"`
-	Flags            Flags           `json:"flags"`
-	Effects          MoveEffects     `json:"effects,omitempty"`
-	IsNonstandard    string          `json:"isNonstandard,omitempty"`
-	ShowdownData     json.RawMessage `json:"showdownData,omitempty"`
-	AbilityTypeBoost bool            `json:"-"`
+	ID               string      `json:"id"`
+	Number           int         `json:"number"`
+	Name             string      `json:"name"`
+	Type             types.Type  `json:"type"`
+	Category         Category    `json:"category"`
+	BasePower        int         `json:"basePower"`
+	Accuracy         int         `json:"accuracy"`
+	AlwaysHits       bool        `json:"alwaysHits,omitempty"`
+	PP               int         `json:"pp"`
+	Priority         int         `json:"priority"`
+	CritRatio        int         `json:"critRatio,omitempty"`
+	Target           Target      `json:"target"`
+	Flags            Flags       `json:"flags"`
+	Effects          MoveEffects `json:"effects,omitempty"`
+	IsNonstandard    string      `json:"isNonstandard,omitempty"`
+	AbilityTypeBoost bool        `json:"-"`
 }
 
 // Catalog stores moves with indexes for iteration and lookup.

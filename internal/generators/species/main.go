@@ -75,9 +75,8 @@ type (
 	}
 
 	generatedSpecies struct {
-		ID           string
-		Data         speciesData
-		ShowdownData json.RawMessage
+		ID   string
+		Data speciesData
 	}
 )
 
@@ -139,7 +138,7 @@ func decodeSpecies(source map[string]json.RawMessage) (species []generatedSpecie
 			return
 		}
 
-		species = append(species, generatedSpecies{ID: id, Data: item, ShowdownData: bytes.TrimSpace(source[id])})
+		species = append(species, generatedSpecies{ID: id, Data: item})
 	}
 
 	sort.Slice(species, func(left int, right int) (less bool) {
@@ -300,7 +299,6 @@ func writeSpeciesLiteral(output *bytes.Buffer, item generatedSpecies) {
 	)
 
 	writeOptionalFields(output, item.Data)
-	fmt.Fprintf(output, "ShowdownData: %s", literal(item.ShowdownData))
 }
 
 // Writes typed cross-record references after all generated pointers exist.

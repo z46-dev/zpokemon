@@ -2,21 +2,19 @@
 package abilities
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 )
 
 type (
-	// Ability contains a battle ability's catalog data.
+	// Ability contains typed ability metadata used by the library.
 	Ability struct {
-		ID            string          `json:"id"`
-		Number        int             `json:"number"`
-		Name          string          `json:"name"`
-		Rating        float64         `json:"rating"`
-		IsNonstandard string          `json:"isNonstandard,omitempty"`
-		Flags         Flags           `json:"flags"`
-		ShowdownData  json.RawMessage `json:"showdownData,omitempty"`
+		ID            string  `json:"id"`
+		Number        int     `json:"number"`
+		Name          string  `json:"name"`
+		Rating        float64 `json:"rating"`
+		IsNonstandard string  `json:"isNonstandard,omitempty"`
+		Flags         Flags   `json:"flags"`
 	}
 
 	// Catalog stores abilities with indexes for iteration and lookup.

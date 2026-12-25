@@ -1,6 +1,6 @@
 # Item source data
 
-`items.json` is Pokémon Showdown's full item metadata table. Generated records preserve the complete source object in `Item.ShowdownData`.
+`items.json` is Pokémon Showdown's full item metadata table. Generators emit typed fields used by the library; the source JSON remains the reference for fields not yet modeled.
 
 Source: <https://play.pokemonshowdown.com/data/items.js>
 

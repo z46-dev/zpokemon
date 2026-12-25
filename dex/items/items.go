@@ -2,7 +2,6 @@
 package items
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -10,14 +9,13 @@ import (
 	"github.com/z46-dev/zpokemon/dex/types"
 )
 
-// Item contains searchable item metadata and the full serialized source record.
+// Item contains typed item metadata used by the library.
 type Item struct {
 	ID              string               `json:"id"`
 	Number          int                  `json:"number"`
 	Name            string               `json:"name"`
 	Generation      int                  `json:"generation"`
 	IsNonstandard   string               `json:"isNonstandard,omitempty"`
-	ShowdownData    json.RawMessage      `json:"showdownData,omitempty"`
 	ZMoveType       types.Type           `json:"-"`
 	ZMove           *moves.Move          `json:"-"`
 	ZMoveFrom       *moves.Move          `json:"-"`

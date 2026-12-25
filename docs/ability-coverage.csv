@@ -1,5 +1,5 @@
 "ID","Name","Number","Generation","DataTags","RuntimeStatus","Handler","Tests"
-"noability","No Ability","0","","","Data only","",""
+"noability","No Ability","0","","","Non-battle","Sentinel: no ability",""
 "adaptability","Adaptability","91","","","Implemented","engine/resolver/combat_effects.go","engine/resolver/combat_coverage_test.go"
 "aerilate","Aerilate","184","","","Implemented","engine/resolver/move_type_abilities.go","engine/resolver/move_type_abilities_test.go;engine/resolver/combat_coverage_test.go"
 "aftermath","Aftermath","106","","","Implemented","engine/resolver/damaging_moves.go","engine/resolver/contact_abilities_test.go"

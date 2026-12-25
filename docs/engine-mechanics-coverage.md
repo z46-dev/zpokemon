@@ -43,20 +43,20 @@ Status meanings:
 ## Abilities and items
 
 The fixed catalog goalpost is every entry in the checked-in dex source data,
-including nonstandard and past-generation records. The manifests currently cover
-322 abilities and 587 items. Every item remains in scope regardless of category;
-the manifest tags the 93 Mega Stones and 35 Z-Crystals separately. Catalog data
-does not count as implemented battle behavior.
+including nonstandard and past-generation records. `Non-battle` entries are
+complete for battle-engine scope and are excluded from the battle behavior
+backlog. The manifests cover 322 abilities and 587 items; Mega Stones and
+Z-Crystals remain battle-scope entries.
 
-| Catalog | Entries | Implemented | Partial | Data only | Manifest |
+| Catalog | Entries | Implemented | Non-battle | Data only | Manifest |
 | --- | ---: | ---: | ---: | ---: | --- |
-| Abilities | 322 | 203 | 0 | 119 | [ability-coverage.csv](ability-coverage.csv) |
-| Items | 587 | 533 | 0 | 54 | [item-coverage.csv](item-coverage.csv) |
+| Abilities | 322 | 220 | 1 | 101 | [ability-coverage.csv](ability-coverage.csv) |
+| Items | 587 | 533 | 52 | 2 | [item-coverage.csv](item-coverage.csv) |
 
 | Feature family | Status | Coverage / known limits |
 | --- | --- | --- |
 | Abilities | Partial | Shared handlers cover status defenses and recovery, Grass-type ally protection, status immunity bypass, status-move blocking, type absorption, damage and defensive modifiers, residual effects, field-dependent Speed, weather evasion, accuracy and ally accuracy, secondary-effect probability, critical hits, survival, weather suppression, auras, doubles damage support and protection, effectiveness and critical modifiers, type conversion, Protean/Libero typing, stat-drop protection and reactions, Arena Trap, Shadow Tag, Magnet Pull, Damp, Bulletproof, and Aftermath. Many ability interactions remain. See the ability manifest and focused resolver tests. |
-| Items | Partial | 533 rows have at least one tested runtime behavior and 54 remain data only. The 282 Fling-capable entries use generated typed power/status/volatile metadata through one shared path. All 35 Z-Crystals have typed status and damaging Z-Move paths, including status-move redirection. Shared handlers cover type boosters, gems, resistance and threshold berries, status berries, stat-drop and secondary-effect protection, multi-hit, trapping protection, choice/damage/accuracy items, weather-duration items, survival, residuals, and PP recovery. Mega Stones drive opt-in Mega Evolution; required-item Origin/Primal, Drive, Memory, mask, and Crowned forms are calculated from linked species data. Many held effects and interactions remain. See the item manifest and focused resolver tests. |
+| Items | Partial | 533 battle-scope entries have at least one tested runtime behavior and two battle-scope entries remain data only; 52 entries are classified non-battle. The 282 Fling-capable entries use generated typed power/status/volatile metadata through one shared path. All 35 Z-Crystals have typed status and damaging Z-Move paths, including status-move redirection. Shared handlers cover type boosters, gems, resistance and threshold berries, status berries, stat-drop and secondary-effect protection, multi-hit, trapping protection, choice/damage/accuracy items, weather-duration items, survival, residuals, and PP recovery. Mega Stones drive opt-in Mega Evolution; required-item Origin/Primal, Drive, Memory, mask, and Crowned forms are calculated from linked species data. Many held effects and interactions remain. See the item manifest and focused resolver tests. |
 | Ability/item suppression and interaction ordering | Partial | Gastro Acid and Embargo suppression are handled for registered effects; broader suppression and ordering rules remain. |
 
 The first status-effect batch uses shared hooks for major-status immunity,
@@ -65,9 +65,10 @@ cover each immunity family and each targeted status berry, plus Lum, Persim, and
 Embargo suppression in `engine/resolver/status_ability_item_test.go`.
 
 The current catalog pass has at least one tested runtime behavior for 220 of
-322 abilities (68.3%). Of 587 items, 533 have their tracked behavior implemented
-(90.8%), and 54 remain data only. Fling behavior is complete for the 282 catalog
-entries with Fling metadata; this does not imply each item's separate held
+321 battle-scope abilities (68.5%). Of 535 battle-scope items, 533 have their
+tracked behavior implemented (99.6%), and two remain data only. Fling behavior
+is complete for the 282 catalog entries with Fling metadata; this does not
+imply each item's separate held
 effect or every cross-generation interaction is complete. Knock Off removes
 eligible held items, receives its held-item power boost, and respects Sticky
 Hold and generated unremovable-item metadata.

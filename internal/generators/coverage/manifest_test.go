@@ -84,8 +84,8 @@ func TestCoverageManifestsMatchDexCatalogs(t *testing.T) {
 
 			manifestIDs[row[0]] = struct{}{}
 			assert.Contains(t, catalog, row[0], source.ManifestPath)
-			assert.Contains(t, []string{"Implemented", "Partial", "Data only"}, row[5], fmt.Sprintf("runtime status for %s", row[0]))
-			if row[5] != "Data only" {
+			assert.Contains(t, []string{"Implemented", "Partial", "Data only", "Non-battle"}, row[5], fmt.Sprintf("runtime status for %s", row[0]))
+			if row[5] == "Implemented" || row[5] == "Partial" {
 				assert.NotEmpty(t, row[6], fmt.Sprintf("handler for %s", row[0]))
 				assert.NotEmpty(t, row[7], fmt.Sprintf("focused test reference for %s", row[0]))
 				for _, reference := range append(strings.Split(row[6], ";"), strings.Split(row[7], ";")...) {

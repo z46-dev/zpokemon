@@ -89,7 +89,6 @@ type (
 		IsCosmeticForme  bool               `json:"isCosmeticForme,omitempty"`
 		CannotDynamax    bool               `json:"cannotDynamax,omitempty"`
 		RequiredTeraType string             `json:"requiredTeraType,omitempty"`
-		ShowdownData     json.RawMessage    `json:"showdownData,omitempty"`
 	}
 
 	// Catalog stores species with indexes for iteration and lookup.

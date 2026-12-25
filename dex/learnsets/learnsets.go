@@ -2,7 +2,6 @@
 package learnsets
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -11,11 +10,10 @@ import (
 )
 
 type (
-	// Learnset contains a species' move sources and additional Showdown metadata.
+	// Learnset contains a species' move sources.
 	Learnset struct {
-		Species      *species.Species `json:"species"`
-		Moves        []LearnedMove    `json:"moves"`
-		ShowdownData json.RawMessage  `json:"showdownData,omitempty"`
+		Species *species.Species `json:"species"`
+		Moves   []LearnedMove    `json:"moves"`
 	}
 
 	// Catalog stores species learnsets for iteration and lookup.

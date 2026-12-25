@@ -1,6 +1,6 @@
 # Move source data
 
-`moves.json` is Pokémon Showdown's full move data table. The generated Go records expose common battle fields directly and preserve every source field in `Move.ShowdownData`.
+`moves.json` is Pokémon Showdown's full move data table. Generated Go records expose typed battle fields used by the engine. Unmodeled source fields remain in this generator input and are not duplicated in the published catalog.
 
 Source: <https://play.pokemonshowdown.com/data/moves.json>
 

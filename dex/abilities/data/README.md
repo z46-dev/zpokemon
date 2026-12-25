@@ -1,6 +1,6 @@
 # Ability source data
 
-`abilities.json` contains Pokémon Showdown's full ability metadata table. The generated Go record also keeps the complete serialized source record; battle effect implementations remain in the battle engine.
+`abilities.json` contains Pokémon Showdown's full ability metadata table. Generated Go records include only fields used by the library; unmodeled source fields stay here instead of being copied into the published catalog.
 
 Source: <https://play.pokemonshowdown.com/data/abilities.js>
 
