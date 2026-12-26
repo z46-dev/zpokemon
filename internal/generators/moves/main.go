@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 
 	"github.com/alexflint/go-arg"
@@ -20,34 +21,37 @@ type (
 	}
 
 	moveData struct {
-		Number         int             `json:"num"`
-		Accuracy       json.RawMessage `json:"accuracy"`
-		BasePower      int             `json:"basePower"`
-		Category       string          `json:"category"`
-		IsNonstandard  string          `json:"isNonstandard"`
-		Name           string          `json:"name"`
-		PP             int             `json:"pp"`
-		Priority       int             `json:"priority"`
-		CritRatio      int             `json:"critRatio"`
-		Target         string          `json:"target"`
-		Type           string          `json:"type"`
-		Flags          map[string]int  `json:"flags"`
-		Boosts         map[string]int  `json:"boosts"`
-		Status         string          `json:"status"`
-		Volatile       string          `json:"volatileStatus"`
-		Weather        string          `json:"weather"`
-		Terrain        string          `json:"terrain"`
-		SelfSwitch     json.RawMessage `json:"selfSwitch"`
-		Heal           []int           `json:"heal"`
-		Drain          []int           `json:"drain"`
-		Recoil         []int           `json:"recoil"`
-		PPEffect       ppEffectData    `json:"zpokemon"`
-		StruggleRecoil bool            `json:"struggleRecoil"`
-		MultiHit       json.RawMessage `json:"multihit"`
-		Self           effectData      `json:"self"`
-		Secondary      effectData      `json:"secondary"`
-		Secondaries    []effectData    `json:"secondaries"`
-		ZMove          zMoveData       `json:"zMove"`
+		Number          int             `json:"num"`
+		Accuracy        json.RawMessage `json:"accuracy"`
+		IgnoreEvasion   bool            `json:"ignoreEvasion"`
+		IgnoreDefensive bool            `json:"ignoreDefensive"`
+		IgnoreImmunity  json.RawMessage `json:"ignoreImmunity"`
+		BasePower       int             `json:"basePower"`
+		Category        string          `json:"category"`
+		IsNonstandard   string          `json:"isNonstandard"`
+		Name            string          `json:"name"`
+		PP              int             `json:"pp"`
+		Priority        int             `json:"priority"`
+		CritRatio       int             `json:"critRatio"`
+		Target          string          `json:"target"`
+		Type            string          `json:"type"`
+		Flags           map[string]int  `json:"flags"`
+		Boosts          map[string]int  `json:"boosts"`
+		Status          string          `json:"status"`
+		Volatile        string          `json:"volatileStatus"`
+		Weather         string          `json:"weather"`
+		Terrain         string          `json:"terrain"`
+		SelfSwitch      json.RawMessage `json:"selfSwitch"`
+		Heal            []int           `json:"heal"`
+		Drain           []int           `json:"drain"`
+		Recoil          []int           `json:"recoil"`
+		PPEffect        ppEffectData    `json:"zpokemon"`
+		StruggleRecoil  bool            `json:"struggleRecoil"`
+		MultiHit        json.RawMessage `json:"multihit"`
+		Self            effectData      `json:"self"`
+		Secondary       effectData      `json:"secondary"`
+		Secondaries     []effectData    `json:"secondaries"`
+		ZMove           zMoveData       `json:"zMove"`
 	}
 
 	effectData struct {
@@ -59,11 +63,13 @@ type (
 	}
 
 	generatedMove struct {
-		ID         string
-		Data       moveData
-		Accuracy   int
-		AlwaysHits bool
-		Effects    dexmoves.MoveEffects
+		ID                string
+		Data              moveData
+		Accuracy          int
+		AlwaysHits        bool
+		Effects           dexmoves.MoveEffects
+		IgnoreAllImmunity bool
+		IgnoreImmunity    []types.Type
 	}
 )
 
@@ -146,6 +152,34 @@ func decodeMoves(source map[string]json.RawMessage) (moves []generatedMove, err 
 		}
 
 		generated.ID, generated.Data = id, item
+		if len(item.IgnoreImmunity) > 0 {
+			var ignoredAll bool
+			if err = json.Unmarshal(item.IgnoreImmunity, &ignoredAll); err == nil {
+				generated.IgnoreAllImmunity = ignoredAll
+			} else {
+				var ignoredTypes map[string]bool
+				if err = json.Unmarshal(item.IgnoreImmunity, &ignoredTypes); err != nil {
+					err = fmt.Errorf("decode ignored immunities for move %q: %w", id, err)
+					return
+				}
+
+				for typeName, ignored := range ignoredTypes {
+					if !ignored {
+						continue
+					}
+
+					var element types.Type = types.Type(typeName)
+					if !element.IsValid() {
+						err = fmt.Errorf("move %q has invalid ignored immunity type %q", id, typeName)
+						return
+					}
+
+					generated.IgnoreImmunity = append(generated.IgnoreImmunity, element)
+				}
+			}
+		}
+
+		slices.Sort(generated.IgnoreImmunity)
 		if generated.Effects, err = decodeEffects(item); err != nil {
 			err = fmt.Errorf("decode effects for move %q: %w", id, err)
 			return
@@ -280,16 +314,6 @@ func flagField(name string) (field string) {
 	default:
 		field = generators.ExportedIdentifier(name)
 	}
-	return
-}
-
-// Converts source values to deterministic Go composite literals.
-func literal(value any) (result string) {
-	var err error
-	if result, err = generators.GoLiteral(value); err != nil {
-		panic(err)
-	}
-
 	return
 }
 

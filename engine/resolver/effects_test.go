@@ -65,6 +65,27 @@ func resolveOneMove(t *testing.T, actor, defender engine.Pokemon, action engine.
 	return
 }
 
+// TestNihilLightIgnoresEvasionDefenseStagesAndDragonImmunity checks its three Showdown exceptions.
+func TestNihilLightIgnoresEvasionDefenseStagesAndDragonImmunity(t *testing.T) {
+	var (
+		attacker engine.Pokemon = mechanicPokemon(species.ByID.Bulbasaur, moves.ByID.Nihillight, 1000, 1000, engine.StatSpread{SpecialAttack: 100, Speed: 100})
+		defender engine.Pokemon = mechanicPokemon(species.ByID.Sylveon, moves.ByID.Tackle, 1000, 1000, engine.StatSpread{SpecialDefense: 100, Speed: 50})
+	)
+
+	defender.Stages.Evasion = 6
+	defender.Stages.SpecialDefense = 6
+
+	var result engine.Resolution = resolveOneMove(t, attacker, defender, engine.Action{Kind: engine.ActionUseMove, Move: moves.ByID.Nihillight}, &sequenceRandom{values: []int{99, 0}})
+	assert.Equal(t, engine.EventMoveUsed, result.Events[0].Kind)
+	assert.Equal(t, 1.0, result.Events[0].Effectiveness)
+
+	defender.Stages.Evasion = 0
+	defender.Stages.SpecialDefense = 0
+
+	var baseline engine.Resolution = resolveOneMove(t, attacker, defender, engine.Action{Kind: engine.ActionUseMove, Move: moves.ByID.Nihillight}, &sequenceRandom{values: []int{0, 0}})
+	assert.Equal(t, baseline.Events[0].Amount, result.Events[0].Amount)
+}
+
 // TestResolveStatStagesAffectDamageAndClamp verifies stat boosts affect damage and stay in range.
 func TestResolveStatStagesAffectDamageAndClamp(t *testing.T) {
 	var (

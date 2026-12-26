@@ -161,4 +161,29 @@ func writeMoveLiteral(output *bytes.Buffer, item generatedMove) {
 		effectsExpression(item.Effects),
 		item.Data.IsNonstandard,
 	)
+
+	if item.Data.IgnoreEvasion {
+		output.WriteString(", IgnoreEvasion: true")
+	}
+
+	if item.Data.IgnoreDefensive {
+		output.WriteString(", IgnoreDefensive: true")
+	}
+
+	if item.IgnoreAllImmunity {
+		output.WriteString(", IgnoreAllImmunity: true")
+	}
+
+	if len(item.IgnoreImmunity) > 0 {
+		output.WriteString(", IgnoreImmunity: []types.Type{")
+		for index, element := range item.IgnoreImmunity {
+			if index > 0 {
+				output.WriteString(", ")
+			}
+
+			fmt.Fprintf(output, "types.%s", generators.ExportedIdentifier(string(element)))
+		}
+
+		output.WriteString("}")
+	}
 }

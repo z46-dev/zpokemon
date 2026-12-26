@@ -37,7 +37,7 @@ func (resolver *Resolver) moveHits(state *engine.StateSnapshot, attacker, defend
 		return
 	}
 
-	var accuracy int = modifiedAccuracy(move.Accuracy, *attacker, *defender)
+	var accuracy int = modifiedAccuracy(move.Accuracy, *attacker, *defender, move.IgnoreEvasion)
 	if !itemSuppressed(attacker) && attacker.Item == items.ByID.Zoomlens && defender.ActedThisTurn {
 		accuracy = min(100, accuracy*120/100)
 	}

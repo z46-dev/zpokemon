@@ -51,6 +51,10 @@ func (resolver *Resolver) damage(state *engine.StateSnapshot, attacker, defender
 		defenseStage int = moveDefenseStage(*defender, move)
 	)
 
+	if move.IgnoreDefensive {
+		defenseStage = 0
+	}
+
 	if critical {
 		attackStage = max(0, attackStage)
 		defenseStage = min(0, defenseStage)
@@ -245,7 +249,7 @@ func (resolver *Resolver) damage(state *engine.StateSnapshot, attacker, defender
 
 		if len(defendingTypes) == 0 {
 			effectiveness = 1
-		} else if effectiveness, err = types.Effectiveness(move.Type, defendingTypes...); err != nil {
+		} else if effectiveness, err = types.EffectivenessIgnoringImmunity(move.Type, move.IgnoresImmunityOf(move.Type), defendingTypes...); err != nil {
 			return
 		}
 

@@ -56,6 +56,12 @@ func (element *Type) UnmarshalJSON(data []byte) (err error) {
 
 // Effectiveness returns the combined multiplier of an attack against one or more types.
 func Effectiveness(attacking Type, defending ...Type) (multiplier float64, err error) {
+	multiplier, err = EffectivenessIgnoringImmunity(attacking, false, defending...)
+	return
+}
+
+// EffectivenessIgnoringImmunity returns effectiveness while treating immunities as neutral when requested.
+func EffectivenessIgnoringImmunity(attacking Type, ignoreImmunity bool, defending ...Type) (multiplier float64, err error) {
 	if !attacking.IsValid() {
 		err = fmt.Errorf("invalid attacking type %q", attacking)
 		return
@@ -74,7 +80,9 @@ func Effectiveness(attacking Type, defending ...Type) (multiplier float64, err e
 		)
 
 		if rel, exists = typeRelationships[relationship{attacking: attacking, defending: defendingType}]; exists {
-			multiplier *= rel
+			if rel != 0 || !ignoreImmunity {
+				multiplier *= rel
+			}
 		}
 	}
 

@@ -3,6 +3,7 @@ package moves
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/z46-dev/zpokemon/dex/types"
@@ -122,22 +123,40 @@ type Target string
 
 // Move contains commonly used battle data and the complete Showdown source record.
 type Move struct {
-	ID               string      `json:"id"`
-	Number           int         `json:"number"`
-	Name             string      `json:"name"`
-	Type             types.Type  `json:"type"`
-	Category         Category    `json:"category"`
-	BasePower        int         `json:"basePower"`
-	Accuracy         int         `json:"accuracy"`
-	AlwaysHits       bool        `json:"alwaysHits,omitempty"`
-	PP               int         `json:"pp"`
-	Priority         int         `json:"priority"`
-	CritRatio        int         `json:"critRatio,omitempty"`
-	Target           Target      `json:"target"`
-	Flags            Flags       `json:"flags"`
-	Effects          MoveEffects `json:"effects,omitempty"`
-	IsNonstandard    string      `json:"isNonstandard,omitempty"`
-	AbilityTypeBoost bool        `json:"-"`
+	ID                string       `json:"id"`
+	Number            int          `json:"number"`
+	Name              string       `json:"name"`
+	Type              types.Type   `json:"type"`
+	Category          Category     `json:"category"`
+	BasePower         int          `json:"basePower"`
+	Accuracy          int          `json:"accuracy"`
+	AlwaysHits        bool         `json:"alwaysHits,omitempty"`
+	IgnoreEvasion     bool         `json:"ignoreEvasion,omitempty"`
+	IgnoreDefensive   bool         `json:"ignoreDefensive,omitempty"`
+	IgnoreAllImmunity bool         `json:"ignoreAllImmunity,omitempty"`
+	IgnoreImmunity    []types.Type `json:"ignoreImmunity,omitempty"`
+	PP                int          `json:"pp"`
+	Priority          int          `json:"priority"`
+	CritRatio         int          `json:"critRatio,omitempty"`
+	Target            Target       `json:"target"`
+	Flags             Flags        `json:"flags"`
+	Effects           MoveEffects  `json:"effects,omitempty"`
+	IsNonstandard     string       `json:"isNonstandard,omitempty"`
+	AbilityTypeBoost  bool         `json:"-"`
+}
+
+// IgnoresImmunityOf reports whether the move bypasses type immunity for its own type.
+func (move *Move) IgnoresImmunityOf(element types.Type) (ignores bool) {
+	if move == nil {
+		return
+	}
+
+	if move.IgnoreAllImmunity || slices.Contains(move.IgnoreImmunity, element) {
+		ignores = true
+		return
+	}
+
+	return
 }
 
 // Catalog stores moves with indexes for iteration and lookup.

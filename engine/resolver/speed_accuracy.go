@@ -67,8 +67,12 @@ func effectiveSpeedInField(pokemon engine.Pokemon, field engine.FieldState) (spe
 }
 
 // modifiedAccuracy applies stat stages and accuracy-related abilities and items.
-func modifiedAccuracy(accuracy int, attacker, defender engine.Pokemon) (modified int) {
+func modifiedAccuracy(accuracy int, attacker, defender engine.Pokemon, ignoreEvasion bool) (modified int) {
 	var evasion int = defender.Stages.Evasion
+	if ignoreEvasion {
+		evasion = 0
+	}
+
 	if attacker.Ability == abilities.ByID.Illuminate && !abilitySuppressed(&attacker) {
 		evasion = 0
 	}
