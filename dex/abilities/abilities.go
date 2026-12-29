@@ -150,6 +150,30 @@ func (catalog *Catalog) ByNumbers(number int) (abilities []*Ability) {
 	return
 }
 
+// GetByID finds an ability in the generated dex and returns nil when it is unknown.
+func GetByID(id string) (entry *Ability) {
+	entry, _ = AbilityDex.ByID(id)
+	return
+}
+
+// GetByName finds an ability in the generated dex and returns nil when it is unknown.
+func GetByName(name string) (entry *Ability) {
+	entry, _ = AbilityDex.ByName(name)
+	return
+}
+
+// GetByNumber finds the first ability with a Showdown catalog number.
+func GetByNumber(number int) (entry *Ability) {
+	entry, _ = AbilityDex.ByNumber(number)
+	return
+}
+
+// GetAllByNumber finds every ability sharing a Showdown catalog number.
+func GetAllByNumber(number int) (entries []*Ability) {
+	entries = AbilityDex.ByNumbers(number)
+	return
+}
+
 // Creates a catalog for the checked-in generated ability data.
 func newCatalog(abilities ...*Ability) (catalog *Catalog) {
 	catalog = NewCatalog()

@@ -173,9 +173,10 @@ func (move *Move) IgnoresImmunityOf(element types.Type) (ignores bool) {
 
 // Catalog stores moves with indexes for iteration and lookup.
 type Catalog struct {
-	moves  []*Move
-	byID   map[string]*Move
-	byName map[string]*Move
+	moves    []*Move
+	byID     map[string]*Move
+	byName   map[string]*Move
+	byNumber map[int][]*Move
 }
 
 // Flags is the bitset of a move's generated interaction properties.
@@ -190,8 +191,9 @@ func (flags Flags) Has(requested Flags) (has bool) {
 // NewCatalog creates an empty move catalog.
 func NewCatalog() (catalog *Catalog) {
 	catalog = &Catalog{
-		byID:   make(map[string]*Move),
-		byName: make(map[string]*Move),
+		byID:     make(map[string]*Move),
+		byName:   make(map[string]*Move),
+		byNumber: make(map[int][]*Move),
 	}
 
 	return
@@ -236,9 +238,16 @@ func (catalog *Catalog) Add(move *Move) (err error) {
 		catalog.byName = make(map[string]*Move)
 	}
 
+	if catalog.byNumber == nil {
+		catalog.byNumber = make(map[int][]*Move)
+	}
+
 	catalog.moves = append(catalog.moves, move)
 	catalog.byID[id] = move
 	catalog.byName[name] = move
+	if move.Number > 0 {
+		catalog.byNumber[move.Number] = append(catalog.byNumber[move.Number], move)
+	}
 	return
 }
 
@@ -265,6 +274,50 @@ func (catalog *Catalog) ByName(name string) (move *Move, found bool) {
 	}
 
 	move, found = catalog.byName[normalizeName(name)]
+	return
+}
+
+// ByNumber finds the first move with a Showdown catalog number.
+func (catalog *Catalog) ByNumber(number int) (move *Move, found bool) {
+	if catalog != nil {
+		if moves := catalog.byNumber[number]; len(moves) > 0 {
+			move, found = moves[0], true
+		}
+	}
+
+	return
+}
+
+// ByNumbers finds all moves with a Showdown catalog number.
+func (catalog *Catalog) ByNumbers(number int) (moves []*Move) {
+	if catalog != nil {
+		moves = append([]*Move(nil), catalog.byNumber[number]...)
+	}
+
+	return
+}
+
+// GetByID finds a move in the generated dex and returns nil when it is unknown.
+func GetByID(id string) (entry *Move) {
+	entry, _ = MoveDex.ByID(id)
+	return
+}
+
+// GetByName finds a move in the generated dex and returns nil when it is unknown.
+func GetByName(name string) (entry *Move) {
+	entry, _ = MoveDex.ByName(name)
+	return
+}
+
+// GetByNumber finds the first move with a Showdown catalog number.
+func GetByNumber(number int) (entry *Move) {
+	entry, _ = MoveDex.ByNumber(number)
+	return
+}
+
+// GetAllByNumber finds every move sharing a Showdown catalog number.
+func GetAllByNumber(number int) (entries []*Move) {
+	entries = MoveDex.ByNumbers(number)
 	return
 }
 

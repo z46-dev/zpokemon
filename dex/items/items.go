@@ -29,14 +29,15 @@ type Item struct {
 
 // Catalog stores items for iteration and normalized lookup.
 type Catalog struct {
-	items  []*Item
-	byID   map[string]*Item
-	byName map[string]*Item
+	items    []*Item
+	byID     map[string]*Item
+	byName   map[string]*Item
+	byNumber map[int][]*Item
 }
 
 // NewCatalog creates an empty item catalog.
 func NewCatalog() (catalog *Catalog) {
-	catalog = &Catalog{byID: make(map[string]*Item), byName: make(map[string]*Item)}
+	catalog = &Catalog{byID: make(map[string]*Item), byName: make(map[string]*Item), byNumber: make(map[int][]*Item)}
 	return
 }
 
@@ -70,8 +71,15 @@ func (catalog *Catalog) Add(item *Item) (err error) {
 		catalog.byName = make(map[string]*Item)
 	}
 
+	if catalog.byNumber == nil {
+		catalog.byNumber = make(map[int][]*Item)
+	}
+
 	catalog.items = append(catalog.items, item)
 	catalog.byID[id], catalog.byName[name] = item, item
+	if item.Number > 0 {
+		catalog.byNumber[item.Number] = append(catalog.byNumber[item.Number], item)
+	}
 	return
 }
 
@@ -99,6 +107,50 @@ func (catalog *Catalog) ByName(name string) (item *Item, found bool) {
 		item, found = catalog.byName[normalize(name)]
 	}
 
+	return
+}
+
+// ByNumber finds the first item with a Showdown catalog number.
+func (catalog *Catalog) ByNumber(number int) (item *Item, found bool) {
+	if catalog != nil {
+		if items := catalog.byNumber[number]; len(items) > 0 {
+			item, found = items[0], true
+		}
+	}
+
+	return
+}
+
+// ByNumbers finds all items with a Showdown catalog number.
+func (catalog *Catalog) ByNumbers(number int) (items []*Item) {
+	if catalog != nil {
+		items = append([]*Item(nil), catalog.byNumber[number]...)
+	}
+
+	return
+}
+
+// GetByID finds an item in the generated dex and returns nil when it is unknown.
+func GetByID(id string) (entry *Item) {
+	entry, _ = ItemDex.ByID(id)
+	return
+}
+
+// GetByName finds an item in the generated dex and returns nil when it is unknown.
+func GetByName(name string) (entry *Item) {
+	entry, _ = ItemDex.ByName(name)
+	return
+}
+
+// GetByNumber finds the first item with a Showdown catalog number.
+func GetByNumber(number int) (entry *Item) {
+	entry, _ = ItemDex.ByNumber(number)
+	return
+}
+
+// GetAllByNumber finds every item sharing a Showdown catalog number.
+func GetAllByNumber(number int) (entries []*Item) {
+	entries = ItemDex.ByNumbers(number)
 	return
 }
 

@@ -319,6 +319,24 @@ func (catalog *Catalog) ByNumber(number int) (species *Species, found bool) {
 	return
 }
 
+// GetByID finds a species in the generated dex and returns nil when it is unknown.
+func GetByID(id string) (entry *Species) {
+	entry, _ = SpeciesDex.ByID(id)
+	return
+}
+
+// GetByName finds a species in the generated dex and returns nil when it is unknown.
+func GetByName(name string) (entry *Species) {
+	entry, _ = SpeciesDex.ByName(name)
+	return
+}
+
+// GetByNumber finds the base species for a National Pokédex number.
+func GetByNumber(number int) (entry *Species) {
+	entry, _ = SpeciesDex.ByNumber(number)
+	return
+}
+
 // Creates a catalog for the checked-in generated species data.
 func newCatalog(species ...*Species) (catalog *Catalog) {
 	catalog = NewCatalog()

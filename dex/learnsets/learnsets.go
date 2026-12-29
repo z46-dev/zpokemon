@@ -75,6 +75,21 @@ func (catalog *Catalog) BySpecies(species *species.Species) (learnset *Learnset,
 	return
 }
 
+// GetBySpecies finds the generated learnset for a species, or nil when none exists.
+func GetBySpecies(entry *species.Species) (learnset *Learnset) {
+	learnset, _ = LearnsetDex.BySpecies(entry)
+	return
+}
+
+// GetBySpeciesID finds a generated learnset by Showdown species ID.
+func GetBySpeciesID(id string) (learnset *Learnset) {
+	if entry := species.GetByID(id); entry != nil {
+		learnset = GetBySpecies(entry)
+	}
+
+	return
+}
+
 // CanLearn reports whether the species' learnset contains a move ID.
 func (learnset *Learnset) CanLearn(move *moves.Move) (canLearn bool) {
 	if learnset != nil {

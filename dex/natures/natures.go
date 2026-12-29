@@ -1,6 +1,8 @@
 // Package natures defines the standard Pokémon nature modifiers.
 package natures
 
+import "strings"
+
 // Stat identifies a stat modified by a nature or stat alignment.
 type Stat string
 
@@ -23,6 +25,19 @@ type Nature struct {
 // All returns the natures in their canonical index order.
 func All() (allNatures []*Nature) {
 	allNatures = append([]*Nature(nil), all[:]...)
+	return
+}
+
+// GetByName finds a generated nature by case-insensitive display name.
+func GetByName(name string) (nature *Nature) {
+	var normalized string = strings.ToLower(strings.TrimSpace(name))
+	for _, candidate := range all {
+		if strings.ToLower(candidate.Name) == normalized {
+			nature = candidate
+			return
+		}
+	}
+
 	return
 }
 

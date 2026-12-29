@@ -4,6 +4,7 @@ package types
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 )
 
 type (
@@ -19,6 +20,19 @@ type (
 // All returns the elemental types in their conventional display order.
 func All() (types []Type) {
 	types = append([]Type(nil), allTypes[:]...)
+	return
+}
+
+// GetByName finds a defined type by case-insensitive display name, or returns the zero value.
+func GetByName(name string) (element Type) {
+	var candidate Type
+	for candidate = range validTypes {
+		if strings.EqualFold(string(candidate), strings.TrimSpace(name)) {
+			element = candidate
+			return
+		}
+	}
+
 	return
 }
 
