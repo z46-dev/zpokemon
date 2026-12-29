@@ -4,6 +4,8 @@ import (
 	"fmt"
 
 	"github.com/rivo/tview"
+	"github.com/z46-dev/zpokemon/clembot"
+	"github.com/z46-dev/zpokemon/clembot/heuristic"
 	"github.com/z46-dev/zpokemon/engine"
 	"github.com/z46-dev/zpokemon/engine/resolver"
 	"github.com/z46-dev/zpokemon/regulation"
@@ -18,6 +20,7 @@ const (
 type terminalBattle struct {
 	app                   *tview.Application
 	battle                *engine.Battle
+	advisor               clembot.Advisor
 	player                *tview.TextView
 	trainer               *tview.TextView
 	timerView             *tview.TextView
@@ -67,7 +70,7 @@ func newBattleWithTeams(playerTeam demoTeam, trainerTeam demoTeam) (battle *engi
 }
 
 // newRandomTerminalBattle starts an interactive match with two distinct random rosters.
-func newRandomTerminalBattle() (game *terminalBattle, err error) {
+func newRandomTerminalBattle(advisor clembot.Advisor) (game *terminalBattle, err error) {
 	var (
 		playerTeam  demoTeam
 		trainerTeam demoTeam
@@ -84,6 +87,10 @@ func newRandomTerminalBattle() (game *terminalBattle, err error) {
 
 	game = &terminalBattle{app: tview.NewApplication()}
 	game.battle = battle
+	if advisor == nil {
+		advisor = heuristic.New()
+	}
+	game.advisor = advisor
 	game.hideOpponentHealth = battle.Regulation().HidesOpponentHealth()
 	game.buildLayout()
 	game.app.SetTitle(fmt.Sprintf("zpokemon · %s vs %s", playerTeam.Name, trainerTeam.Name))
@@ -162,10 +169,10 @@ func (game *terminalBattle) refresh() {
 				allReady bool
 				err      error
 			)
-			if phase == engine.PhaseAwaitingPivot {
-				action = chooseAIReplacementAction(request)
-			} else {
-				action = chooseAIAction(request)
+			if action, err = chooseAdvisorAction(game.advisor, aiView, request, phase); err != nil {
+				game.appendLog(err.Error())
+				game.choices.AddItem("Trainer action failed · press q to quit", "", 0, nil)
+				return
 			}
 
 			if allReady, err = game.battle.SubmitAction(engine.ActionResponse{RequestID: request.RequestID, PlayerID: aiID, Action: action}); err != nil {

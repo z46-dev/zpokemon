@@ -123,6 +123,12 @@ func validateMoveEffects(move *moves.Move) (err error) {
 	if err = validateStatusMove(move); err != nil {
 		return
 	}
+	switch move.Effects.BasePowerMode {
+	case moves.BasePowerModeNone, moves.BasePowerModeTargetWeight, moves.BasePowerModeWeightRatio:
+	default:
+		err = fmt.Errorf("move %q has unsupported variable base-power mode %q", move.Name, move.Effects.BasePowerMode)
+		return
+	}
 
 	if move.Category == moves.CategoryStatus {
 		if len(move.Effects.Secondaries) > 0 {

@@ -21,37 +21,38 @@ type (
 	}
 
 	moveData struct {
-		Number          int             `json:"num"`
-		Accuracy        json.RawMessage `json:"accuracy"`
-		IgnoreEvasion   bool            `json:"ignoreEvasion"`
-		IgnoreDefensive bool            `json:"ignoreDefensive"`
-		IgnoreImmunity  json.RawMessage `json:"ignoreImmunity"`
-		BasePower       int             `json:"basePower"`
-		Category        string          `json:"category"`
-		IsNonstandard   string          `json:"isNonstandard"`
-		Name            string          `json:"name"`
-		PP              int             `json:"pp"`
-		Priority        int             `json:"priority"`
-		CritRatio       int             `json:"critRatio"`
-		Target          string          `json:"target"`
-		Type            string          `json:"type"`
-		Flags           map[string]int  `json:"flags"`
-		Boosts          map[string]int  `json:"boosts"`
-		Status          string          `json:"status"`
-		Volatile        string          `json:"volatileStatus"`
-		Weather         string          `json:"weather"`
-		Terrain         string          `json:"terrain"`
-		SelfSwitch      json.RawMessage `json:"selfSwitch"`
-		Heal            []int           `json:"heal"`
-		Drain           []int           `json:"drain"`
-		Recoil          []int           `json:"recoil"`
-		PPEffect        ppEffectData    `json:"zpokemon"`
-		StruggleRecoil  bool            `json:"struggleRecoil"`
-		MultiHit        json.RawMessage `json:"multihit"`
-		Self            effectData      `json:"self"`
-		Secondary       effectData      `json:"secondary"`
-		Secondaries     []effectData    `json:"secondaries"`
-		ZMove           zMoveData       `json:"zMove"`
+		Number            int             `json:"num"`
+		Accuracy          json.RawMessage `json:"accuracy"`
+		IgnoreEvasion     bool            `json:"ignoreEvasion"`
+		IgnoreDefensive   bool            `json:"ignoreDefensive"`
+		IgnoreImmunity    json.RawMessage `json:"ignoreImmunity"`
+		BasePower         int             `json:"basePower"`
+		BasePowerCallback bool            `json:"basePowerCallback"`
+		Category          string          `json:"category"`
+		IsNonstandard     string          `json:"isNonstandard"`
+		Name              string          `json:"name"`
+		PP                int             `json:"pp"`
+		Priority          int             `json:"priority"`
+		CritRatio         int             `json:"critRatio"`
+		Target            string          `json:"target"`
+		Type              string          `json:"type"`
+		Flags             map[string]int  `json:"flags"`
+		Boosts            map[string]int  `json:"boosts"`
+		Status            string          `json:"status"`
+		Volatile          string          `json:"volatileStatus"`
+		Weather           string          `json:"weather"`
+		Terrain           string          `json:"terrain"`
+		SelfSwitch        json.RawMessage `json:"selfSwitch"`
+		Heal              []int           `json:"heal"`
+		Drain             []int           `json:"drain"`
+		Recoil            []int           `json:"recoil"`
+		PPEffect          ppEffectData    `json:"zpokemon"`
+		StruggleRecoil    bool            `json:"struggleRecoil"`
+		MultiHit          json.RawMessage `json:"multihit"`
+		Self              effectData      `json:"self"`
+		Secondary         effectData      `json:"secondary"`
+		Secondaries       []effectData    `json:"secondaries"`
+		ZMove             zMoveData       `json:"zMove"`
 	}
 
 	effectData struct {
@@ -81,8 +82,9 @@ type ppEffectData struct {
 }
 
 type zMoveData struct {
-	Boost  map[string]int `json:"boost"`
-	Effect string         `json:"effect"`
+	BasePower int            `json:"basePower"`
+	Boost     map[string]int `json:"boost"`
+	Effect    string         `json:"effect"`
 }
 
 // Generates move records and constants from the full Showdown move table.
@@ -184,6 +186,7 @@ func decodeMoves(source map[string]json.RawMessage) (moves []generatedMove, err 
 			err = fmt.Errorf("decode effects for move %q: %w", id, err)
 			return
 		}
+		generated.Effects.BasePowerMode = basePowerMode(id, item.BasePowerCallback)
 
 		switch value := accuracy.(type) {
 		case bool:

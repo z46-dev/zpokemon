@@ -1,8 +1,6 @@
 package resolver
 
 import (
-	"fmt"
-
 	"github.com/z46-dev/zpokemon/dex/moves"
 	"github.com/z46-dev/zpokemon/engine"
 )
@@ -21,12 +19,13 @@ func (resolver *Resolver) selectTargets(state engine.StateSnapshot, action engin
 
 	if move.Target == moves.TargetAdjacentAlly {
 		if action.Action.Target == nil || action.Action.Target.SideID != action.Actor.SideID {
-			err = fmt.Errorf("move needs an explicit ally target")
 			return
 		}
 
 		if _, err = activePokemon(&state, *action.Action.Target); err == nil {
 			targets = append(targets, *action.Action.Target)
+		} else {
+			err = nil
 		}
 
 		return
@@ -43,10 +42,6 @@ func (resolver *Resolver) selectTargets(state engine.StateSnapshot, action engin
 					targets = append(targets, engine.PokemonTarget{SideID: player.SideID, PlayerID: player.ID, TeamIndex: teamIndex})
 				}
 			}
-		}
-
-		if len(targets) == 0 {
-			err = fmt.Errorf("move has no active opposing targets")
 		}
 
 		return
@@ -66,10 +61,6 @@ func (resolver *Resolver) selectTargets(state engine.StateSnapshot, action engin
 			}
 		}
 
-		if len(targets) == 0 {
-			err = fmt.Errorf("move has no active adjacent targets")
-		}
-
 		return
 	}
 
@@ -87,7 +78,6 @@ func (resolver *Resolver) selectTargets(state engine.StateSnapshot, action engin
 		}
 
 		if len(targets) == 0 {
-			err = fmt.Errorf("move has no active opposing targets")
 			return
 		}
 
@@ -102,12 +92,13 @@ func (resolver *Resolver) selectTargets(state engine.StateSnapshot, action engin
 
 	if move == moves.ByID.Spotlight {
 		if action.Action.Target == nil {
-			err = fmt.Errorf("Spotlight needs a target")
 			return
 		}
 
 		if _, err = activePokemon(&state, *action.Action.Target); err == nil {
 			targets = append(targets, *action.Action.Target)
+		} else {
+			err = nil
 		}
 
 		return
@@ -116,11 +107,11 @@ func (resolver *Resolver) selectTargets(state engine.StateSnapshot, action engin
 	if action.Action.Target != nil {
 		var target engine.PokemonTarget = *action.Action.Target
 		if _, err = activePokemon(&state, target); err != nil {
+			err = nil
 			return
 		}
 
 		if target.SideID == action.Actor.SideID && move.Target != moves.TargetAny {
-			err = fmt.Errorf("moves cannot target an ally with this target mode")
 			return
 		}
 
@@ -150,7 +141,6 @@ func (resolver *Resolver) selectTargets(state engine.StateSnapshot, action engin
 	}
 
 	if move.Target != moves.TargetNormal && move.Target != moves.TargetAny {
-		err = fmt.Errorf("resolver does not support target mode %q", move.Target)
 		return
 	}
 
@@ -159,7 +149,7 @@ func (resolver *Resolver) selectTargets(state engine.StateSnapshot, action engin
 	}
 
 	if len(targets) != 1 {
-		err = fmt.Errorf("move needs an explicit target when %d opposing Pokémon are active", len(targets))
+		targets = nil
 	}
 
 	return

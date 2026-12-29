@@ -42,9 +42,18 @@ func TestTrappingAbilitiesBlockVoluntarySwitching(t *testing.T) {
 				err    error
 			)
 			state.Players[1].Team[0].Ability = testCase.ability
-			result, err = resolver.NewWithRandomSource(regulation.Champions(), fixedRandom{}).Resolve(state, []engine.PlayerAction{{PlayerID: "p1", Actor: actor, Action: engine.Action{Kind: engine.ActionSwitch, SwitchTo: 1}}})
-			assert.Error(t, err)
-			assert.Empty(t, result.Events)
+			result, err = resolver.NewWithRandomSource(regulation.Champions(), fixedRandom{}).Resolve(state, []engine.PlayerAction{
+				{PlayerID: "p1", Actor: actor, Action: engine.Action{Kind: engine.ActionSwitch, SwitchTo: 1}},
+				{PlayerID: "p2", Actor: engine.PokemonTarget{SideID: "blue", PlayerID: "p2", TeamIndex: 0}, Action: engine.Action{Kind: engine.ActionUseMove, Move: moves.ByID.Tackle}},
+			})
+			if !assert.NoError(t, err) {
+				return
+			}
+			assert.Equal(t, 0, result.State.Players[0].ActiveIndices[0])
+			if assert.GreaterOrEqual(t, len(result.Events), 2) {
+				assert.Equal(t, engine.EventMoveFailed, result.Events[0].Kind)
+				assert.Equal(t, engine.EventMoveUsed, result.Events[len(result.Events)-1].Kind)
+			}
 		})
 	}
 }

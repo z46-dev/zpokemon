@@ -35,6 +35,15 @@ type Weather string
 // Terrain identifies an active grounded battle surface.
 type Terrain string
 
+// BasePowerMode selects a variable-power formula recognized by the battle resolver.
+type BasePowerMode string
+
+const (
+	BasePowerModeNone         BasePowerMode = ""
+	BasePowerModeTargetWeight BasePowerMode = "target-weight"
+	BasePowerModeWeightRatio  BasePowerMode = "weight-ratio"
+)
+
 // StatStages stores integer stage changes for battle stats and accuracy.
 type StatStages struct {
 	Attack, Defense, SpecialAttack, SpecialDefense int
@@ -77,6 +86,8 @@ type MoveEffects struct {
 	Recoil         EffectRatio
 	PPDrain        int
 	PPBasePower    []int
+	BasePowerMode  BasePowerMode
+	ZMoveBasePower int
 	RestoreAllPP   bool
 	SelfFaint      bool
 	StruggleRecoil bool
@@ -129,6 +140,7 @@ type Move struct {
 	Type              types.Type   `json:"type"`
 	Category          Category     `json:"category"`
 	BasePower         int          `json:"basePower"`
+	BasePowerCallback bool         `json:"basePowerCallback,omitempty"`
 	Accuracy          int          `json:"accuracy"`
 	AlwaysHits        bool         `json:"alwaysHits,omitempty"`
 	IgnoreEvasion     bool         `json:"ignoreEvasion,omitempty"`
@@ -140,7 +152,7 @@ type Move struct {
 	CritRatio         int          `json:"critRatio,omitempty"`
 	Target            Target       `json:"target"`
 	Flags             Flags        `json:"flags"`
-	Effects           MoveEffects  `json:"effects,omitempty"`
+	Effects           MoveEffects  `json:"effects"`
 	IsNonstandard     string       `json:"isNonstandard,omitempty"`
 	AbilityTypeBoost  bool         `json:"-"`
 }

@@ -102,6 +102,11 @@ func (resolver *Resolver) damage(state *engine.StateSnapshot, attacker, defender
 	}
 
 	var basePower int = move.BasePower
+	if move.Effects.BasePowerMode != moves.BasePowerModeNone {
+		if basePower, err = variableBasePower(move, attacker, defender); err != nil {
+			return
+		}
+	}
 	if len(move.Effects.PPBasePower) > 0 {
 		var (
 			remainingPP int

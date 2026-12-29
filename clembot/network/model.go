@@ -33,6 +33,12 @@ type Layer struct {
 	Biases  []float64 `json:"biases"`
 }
 
+// Example is one supervised input and its desired network output.
+type Example struct {
+	Input  []float64
+	Target []float64
+}
+
 // Model stores an immutable architecture and mutable, private layer parameters.
 type Model struct {
 	config Config

@@ -47,6 +47,21 @@ func activate(activation Activation, value float64) (result float64) {
 	return
 }
 
+// activationDerivative returns a supported hidden activation's derivative from its forward values.
+func activationDerivative(activation Activation, preValue, activatedValue float64) (derivative float64) {
+	switch activation {
+	case ActivationReLU:
+		if preValue > 0 {
+			derivative = 1
+		}
+	case ActivationSigmoid:
+		derivative = activatedValue * (1 - activatedValue)
+	case ActivationTanh:
+		derivative = 1 - activatedValue*activatedValue
+	}
+	return
+}
+
 // nextRandom produces a deterministic unit interval value for weight initialization.
 func nextRandom(state *uint64) (value float64) {
 	*state += 0x9e3779b97f4a7c15

@@ -104,3 +104,41 @@ func TestModelRejectsInvalidInputsAndWeightShapes(t *testing.T) {
 	_, err = Load(bytes.NewBufferString(`{"version":99,"config":{},"layers":[]}`))
 	assert.Error(t, err)
 }
+
+// TestTrainBatchLearnsAConsistentPreferenceFromExamples checks gradient updates improve supervised loss.
+func TestTrainBatchLearnsAConsistentPreferenceFromExamples(t *testing.T) {
+	var (
+		model *Model
+		err   error
+	)
+	if model, err = New(Config{Inputs: 1, Hidden: []int{4}, Outputs: 1, Activation: ActivationTanh, Seed: 17}); !assert.NoError(t, err) {
+		return
+	}
+
+	var examples []Example = []Example{
+		{Input: []float64{-1}, Target: []float64{0}},
+		{Input: []float64{1}, Target: []float64{1}},
+	}
+	var before, after float64
+	if before, err = model.TrainBatch(examples, 0.1); !assert.NoError(t, err) {
+		return
+	}
+	for epoch := 0; epoch < 99; epoch++ {
+		if _, err = model.TrainBatch(examples, 0.1); !assert.NoError(t, err) {
+			return
+		}
+	}
+	if after, err = model.TrainBatch(examples, 0.1); !assert.NoError(t, err) {
+		return
+	}
+	assert.Less(t, after, before)
+
+	var low, high []float64
+	if low, err = model.Predict([]float64{-1}); !assert.NoError(t, err) {
+		return
+	}
+	if high, err = model.Predict([]float64{1}); !assert.NoError(t, err) {
+		return
+	}
+	assert.Greater(t, high[0], low[0])
+}

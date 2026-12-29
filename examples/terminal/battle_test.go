@@ -288,7 +288,7 @@ func TestTerminalBattlePausesForUTurnReplacementBeforeTheRemainingMove(t *testin
 	}
 	assert.Equal(t, uint64(2), view.Turn)
 	assert.Contains(t, game.eventView.GetText(true), "switched out")
-	assert.Contains(t, game.eventView.GetText(true), "Inferno Overdrive")
+	assert.Contains(t, game.eventView.GetText(true), "Cinderace used Pyro Ball")
 
 	var garchomp engine.PokemonView
 	garchomp, _ = teamPokemon(view, playerID, 1)

@@ -73,6 +73,19 @@ func (battle *Battle) SubmitAction(response ActionResponse) (allReady bool, err 
 	if err = battle.validateAction(request.Actor, response.Action); err != nil {
 		return
 	}
+	for _, submitted := range battle.actions {
+		if submitted.Actor.SideID != request.Actor.SideID {
+			continue
+		}
+		if response.Action.MegaEvolve && submitted.Action.MegaEvolve {
+			err = fmt.Errorf("side %q already selected Mega Evolution this turn", request.Actor.SideID)
+			return
+		}
+		if response.Action.UseZMove && submitted.Action.UseZMove {
+			err = fmt.Errorf("side %q already selected a Z-Move this turn", request.Actor.SideID)
+			return
+		}
+	}
 
 	if response.Action.Kind == ActionSwitch {
 		for _, submitted := range battle.actions {

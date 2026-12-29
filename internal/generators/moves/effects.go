@@ -37,6 +37,7 @@ func decodeEffects(data moveData) (effects dexmoves.MoveEffects, err error) {
 	effects.SelfVolatile = dexmoves.VolatileStatus(data.Self.Volatile)
 	effects.PPDrain = data.PPEffect.Drain
 	effects.PPBasePower = append([]int(nil), data.PPEffect.BasePowerByPP...)
+	effects.ZMoveBasePower = data.ZMove.BasePower
 	effects.RestoreAllPP = data.PPEffect.RestoreAll
 	effects.SelfFaint = data.PPEffect.SelfFaint
 	effects.StruggleRecoil = data.StruggleRecoil
@@ -200,7 +201,6 @@ func effectsExpression(effects dexmoves.MoveEffects) (expression string) {
 	if effects.ZMoveEffect != "" {
 		fields = append(fields, fmt.Sprintf("ZMoveEffect: ZMoveEffect(%q)", effects.ZMoveEffect))
 	}
-
 	if effects.SelfBoosts != (dexmoves.StatStages{}) {
 		fields = append(fields, "SelfBoosts: "+stagesExpression(effects.SelfBoosts))
 	}
@@ -243,6 +243,14 @@ func effectsExpression(effects dexmoves.MoveEffects) (expression string) {
 			powers = append(powers, fmt.Sprintf("%d", power))
 		}
 		fields = append(fields, "PPBasePower: []int{"+strings.Join(powers, ", ")+"}")
+	}
+
+	if effects.BasePowerMode != dexmoves.BasePowerModeNone {
+		fields = append(fields, fmt.Sprintf("BasePowerMode: BasePowerMode(%q)", effects.BasePowerMode))
+	}
+
+	if effects.ZMoveBasePower > 0 {
+		fields = append(fields, fmt.Sprintf("ZMoveBasePower: %d", effects.ZMoveBasePower))
 	}
 
 	if effects.RestoreAllPP {

@@ -161,6 +161,9 @@ func writeMoveLiteral(output *bytes.Buffer, item generatedMove) {
 		effectsExpression(item.Effects),
 		item.Data.IsNonstandard,
 	)
+	if item.Data.BasePowerCallback {
+		output.WriteString(", BasePowerCallback: true")
+	}
 
 	if item.Data.IgnoreEvasion {
 		output.WriteString(", IgnoreEvasion: true")

@@ -200,6 +200,8 @@ func (resolver *Resolver) resolveMove(state *engine.StateSnapshot, action engine
 	}
 
 	if err = validateMoveEffects(action.Action.Move); err != nil {
+		*events = append(*events, eventFor(engine.EventMoveFailed, action, nil, 0))
+		err = nil
 		return
 	}
 
@@ -230,8 +232,8 @@ func (resolver *Resolver) resolveMove(state *engine.StateSnapshot, action engine
 
 	if move.Category == moves.CategoryStatus {
 		//
-	} else if (move.BasePower <= 0 && len(move.Effects.PPBasePower) == 0) || (move.Category != moves.CategoryPhysical && move.Category != moves.CategorySpecial) {
-		err = fmt.Errorf("move %q has unsupported damage category or power", move.Name)
+	} else if (move.BasePower <= 0 && len(move.Effects.PPBasePower) == 0 && move.Effects.BasePowerMode == moves.BasePowerModeNone) || (move.Category != moves.CategoryPhysical && move.Category != moves.CategorySpecial) {
+		*events = append(*events, eventFor(engine.EventMoveFailed, action, nil, 0))
 		return
 	}
 

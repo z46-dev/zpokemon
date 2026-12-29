@@ -56,8 +56,8 @@ func applySwitches(state *engine.StateSnapshot, actions []engine.PlayerAction, s
 		}
 
 		if outgoing.HP > 0 && !shedShellActive(outgoing) && trappedByAbility(state, action.Actor, outgoing) {
-			err = fmt.Errorf("acting Pokémon is trapped by an opposing ability and cannot switch")
-			return
+			*events = append(*events, eventFor(engine.EventMoveFailed, action, nil, 0))
+			continue
 		}
 
 		var player *engine.Player

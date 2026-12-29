@@ -11,7 +11,7 @@ import (
 // canUseZMove reports whether this side and held crystal can power the selected damaging move.
 // CanUseZMove reports whether the selected move matches a usable held Z-Crystal.
 func CanUseZMove(state StateSnapshot, target PokemonTarget, pokemon Pokemon, move *moves.Move) (allowed bool) {
-	if pokemon.Item == nil || (pokemon.Ability == abilities.ByID.Klutz && !pokemon.Volatile.GastroAcid) || pokemon.Volatile.EmbargoTurns > 0 || move == nil || move.Category != moves.CategoryStatus && move.BasePower <= 0 {
+	if pokemon.Item == nil || (pokemon.Ability == abilities.ByID.Klutz && !pokemon.Volatile.GastroAcid) || pokemon.Volatile.EmbargoTurns > 0 || move == nil || move.Category != moves.CategoryStatus && move.BasePower <= 0 && move.Effects.BasePowerMode == moves.BasePowerModeNone {
 		return
 	}
 

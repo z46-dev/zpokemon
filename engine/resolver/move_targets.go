@@ -16,6 +16,14 @@ func (resolver *Resolver) resolveMoveTargets(state *engine.StateSnapshot, actor 
 		eventStart   int         = len(*events)
 		originalMove *moves.Move = move
 	)
+	if move.Category != moves.CategoryStatus && !supportedDamagingTarget(move.Target) {
+		*events = append(*events, eventFor(engine.EventMoveFailed, action, nil, 0))
+		return
+	}
+	if !move.AlwaysHits && (move.Accuracy < 1 || move.Accuracy > 100) {
+		*events = append(*events, eventFor(engine.EventMoveFailed, action, nil, 0))
+		return
+	}
 
 	for _, target := range targets {
 		move = originalMove
@@ -146,11 +154,6 @@ func (resolver *Resolver) resolveMoveTargets(state *engine.StateSnapshot, actor 
 			continue
 		}
 
-		if move.Target != moves.TargetNormal && move.Target != moves.TargetAny && move.Target != moves.TargetAllAdjacentFoes && move.Target != moves.TargetAllAdjacent && move.Target != moves.TargetRandomNormal {
-			err = fmt.Errorf("resolver does not support damaging target mode %q", move.Target)
-			return
-		}
-
 		if err = resolver.applyDamagingMove(state, actor, defender, action, target, events); err != nil {
 			return
 		}
@@ -169,6 +172,15 @@ func (resolver *Resolver) resolveMoveTargets(state *engine.StateSnapshot, actor 
 		actor.Charged = false
 	}
 
+	return
+}
+
+// supportedDamagingTarget reports whether this resolver can execute a target mode for damaging moves.
+func supportedDamagingTarget(target moves.Target) (supported bool) {
+	switch target {
+	case moves.TargetNormal, moves.TargetAny, moves.TargetAllAdjacentFoes, moves.TargetAllAdjacent, moves.TargetRandomNormal:
+		supported = true
+	}
 	return
 }
 

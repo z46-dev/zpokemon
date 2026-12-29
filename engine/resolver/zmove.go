@@ -37,7 +37,11 @@ func (resolver *Resolver) applyZMove(state *engine.StateSnapshot, actor *engine.
 		poweredMove.AlwaysHits = true
 	} else {
 		poweredMove.Name = engine.ZMoveForType(actor.Item.ZMoveType).Name
-		poweredMove.BasePower = zMoveBasePower(move.BasePower)
+		if move.Effects.ZMoveBasePower > 0 {
+			poweredMove.BasePower = move.Effects.ZMoveBasePower
+		} else {
+			poweredMove.BasePower = zMoveBasePower(move.BasePower)
+		}
 		poweredMove.AlwaysHits = true
 	}
 

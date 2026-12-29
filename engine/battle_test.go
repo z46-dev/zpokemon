@@ -5,7 +5,10 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/z46-dev/zpokemon/dex/items"
 	"github.com/z46-dev/zpokemon/dex/moves"
+	"github.com/z46-dev/zpokemon/dex/species"
+	"github.com/z46-dev/zpokemon/regulation"
 )
 
 // TestNewBattleCreatesSimultaneousRequests checks initial requests and available choices.
@@ -42,6 +45,65 @@ func TestNewBattleCreatesSimultaneousRequests(t *testing.T) {
 
 	assert.Equal(t, "Charmander", second.Active.Species.Name)
 	assert.Empty(t, second.Switches)
+}
+
+// TestSubmitActionRejectsSecondMegaWithoutClosingTheActionWindow checks a recoverable multi-slot choice conflict.
+func TestSubmitActionRejectsSecondMegaWithoutClosingTheActionWindow(t *testing.T) {
+	var (
+		rules         *regulation.Regulation
+		config        Config
+		battle        *Battle
+		requestBySlot map[int]ActionRequest = make(map[int]ActionRequest)
+		err           error
+	)
+	if rules, err = regulation.NewRegulation().SetFormat(regulation.DoublesFormat()).EnableMegaEvolution().Build(); !assert.NoError(t, err) {
+		return
+	}
+	config = Config{
+		Clock: &fakeClock{now: time.Now()}, Resolver: TurnResolverFunc(noOpResolver), Regulation: rules,
+		Players: []PlayerConfig{
+			{ID: "player-one", Team: []PokemonConfig{
+				{Species: species.ByID.Charizard, Moves: []*moves.Move{moves.ByID.Flamethrower}, Item: items.ByID.Charizarditey, Level: 50},
+				{Species: species.ByID.Metagross, Moves: []*moves.Move{moves.ByID.Meteormash}, Item: items.ByID.Metagrossite, Level: 50},
+				{Species: species.ByID.Bulbasaur, Moves: []*moves.Move{moves.ByID.Tackle}, Level: 50},
+			}},
+			{ID: "player-two", Team: []PokemonConfig{
+				{Species: species.ByID.Squirtle, Moves: []*moves.Move{moves.ByID.Tackle}, Level: 50},
+				{Species: species.ByID.Charmander, Moves: []*moves.Move{moves.ByID.Ember}, Level: 50},
+				{Species: species.ByID.Bulbasaur, Moves: []*moves.Move{moves.ByID.Tackle}, Level: 50},
+			}},
+		},
+	}
+	if battle, err = NewBattle(config); !assert.NoError(t, err) {
+		return
+	}
+	for _, request := range battle.requestsSnapshot() {
+		if request.PlayerID == "player-one" {
+			requestBySlot[request.Actor.TeamIndex] = request
+		}
+	}
+
+	var ready bool
+	ready, err = battle.SubmitAction(ActionResponse{
+		RequestID: requestBySlot[0].RequestID, PlayerID: "player-one",
+		Action: Action{Kind: ActionUseMove, Move: moves.ByID.Flamethrower, MegaEvolve: true},
+	})
+	if !assert.NoError(t, err) {
+		return
+	}
+	assert.False(t, ready)
+
+	_, err = battle.SubmitAction(ActionResponse{
+		RequestID: requestBySlot[1].RequestID, PlayerID: "player-one",
+		Action: Action{Kind: ActionUseMove, Move: moves.ByID.Meteormash, MegaEvolve: true},
+	})
+	assert.ErrorContains(t, err, "already selected Mega Evolution")
+
+	_, err = battle.SubmitAction(ActionResponse{
+		RequestID: requestBySlot[1].RequestID, PlayerID: "player-one",
+		Action: Action{Kind: ActionUseMove, Move: moves.ByID.Meteormash},
+	})
+	assert.NoError(t, err)
 }
 
 // TestAvailableMovesAppliesVolatileLocks checks request choices for Taunt, Disable, Encore, and Torment.
