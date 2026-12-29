@@ -26,6 +26,11 @@ func playBattle(advisor clembot.Advisor, seed uint64, maxTurns int, available []
 
 // playBattleObserved runs one battle and reports advisor decisions to an optional observer.
 func playBattleObserved(advisor clembot.Advisor, seed uint64, maxTurns int, available []speciesBuild, observer battleObserver) (advisorWon bool, draw bool, err error) {
+	if maxTurns < 1 || maxTurns > 10_000 {
+		err = fmt.Errorf("max turns must be between 1 and 10000")
+		return
+	}
+
 	var (
 		random *randomSource          = &randomSource{state: seed}
 		rules  *regulation.Regulation = regulation.Champions()

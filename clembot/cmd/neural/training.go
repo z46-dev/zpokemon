@@ -134,11 +134,11 @@ func saveModel(path string, model *network.Model) (err error) {
 		err = fmt.Errorf("output path is required")
 		return
 	}
-	if err = os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err = os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return
 	}
 	var file *os.File
-	if file, err = os.Create(path); err != nil {
+	if file, err = os.Create(path); err != nil { // #nosec G304 -- the CLI user explicitly selects the model output path.
 		return
 	}
 	err = model.Save(file)

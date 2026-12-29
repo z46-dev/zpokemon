@@ -126,7 +126,17 @@ func printScores(generation int, scores []modelScore) (ordered []modelScore) {
 
 // matchSeed derives a stable independent seed from the root and matchup indices.
 func matchSeed(seed uint64, modelIndex, battleIndex int) (derived uint64) {
-	derived = seed ^ (uint64(modelIndex+1) * 0x9e3779b97f4a7c15) ^ (uint64(battleIndex+1) * 0xbf58476d1ce4e5b9)
+	if modelIndex < 0 {
+		modelIndex = 0
+	}
+	if battleIndex < 0 {
+		battleIndex = 0
+	}
+	var (
+		modelNumber  uint64 = uint64(modelIndex) + 1
+		battleNumber uint64 = uint64(battleIndex) + 1
+	)
+	derived = seed ^ (modelNumber * 0x9e3779b97f4a7c15) ^ (battleNumber * 0xbf58476d1ce4e5b9)
 	if derived == 0 {
 		derived = 1
 	}

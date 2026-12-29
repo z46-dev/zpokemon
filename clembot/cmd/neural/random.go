@@ -15,7 +15,12 @@ func (source *randomSource) Intn(limit int) (value int, err error) {
 	}
 
 	var randomValue uint64 = source.next()
-	value = int(randomValue % uint64(limit))
+	var offset uint64 = randomValue % uint64(limit)
+	if offset > uint64(^uint(0)>>1) {
+		err = fmt.Errorf("random offset does not fit an int")
+		return
+	}
+	value = int(offset)
 	return
 }
 

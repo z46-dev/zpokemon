@@ -21,7 +21,7 @@ func advisorForModel(path string) (advisor clembot.Advisor, err error) {
 	}
 
 	var file *os.File
-	if file, err = os.Open(path); err != nil {
+	if file, err = os.Open(path); err != nil { // #nosec G304 -- the terminal user explicitly selects a local model file.
 		return
 	}
 
